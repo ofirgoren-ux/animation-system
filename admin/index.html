@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>ניהול אנימציות</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+  <!-- מסך כניסה -->
+  <section id="login-view" class="login" hidden>
+    <form id="login-form" class="card login-card">
+      <h1>ניהול אנימציות</h1>
+      <label>אימייל<input id="login-email" type="email" required autocomplete="username"></label>
+      <label>סיסמה<input id="login-password" type="password" required autocomplete="current-password"></label>
+      <button class="btn primary" type="submit">כניסה</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="setup-view" class="login" hidden>
+    <div class="card login-card">
+      <h1>חסר חיבור ל-Supabase</h1>
+      <p>ממלאים את <code>SUPABASE_URL</code> ואת <code>SUPABASE_ANON_KEY</code> בקובץ <code>js/config.js</code>, ומרעננים את העמוד.</p>
+    </div>
+  </section>
+
+  <!-- מסך ראשי -->
+  <div id="main-view" class="layout" hidden>
+    <aside class="sidebar">
+      <div class="side-head">
+        <h1>אנימציות</h1>
+        <button id="new-btn" class="btn primary small" type="button">+ חדשה</button>
+      </div>
+      <nav id="status-tabs" class="tabs" role="tablist">
+        <button data-status="all" class="active" type="button">הכול</button>
+        <button data-status="draft" type="button">טיוטה</button>
+        <button data-status="qa" type="button">QA</button>
+        <button data-status="published" type="button">באוויר</button>
+        <button data-status="archived" type="button">ארכיון</button>
+      </nav>
+      <ul id="list" class="list"></ul>
+      <div class="side-foot">
+        <span id="user-email"></span>
+        <button id="logout-btn" class="link" type="button">יציאה</button>
+      </div>
+    </aside>
+
+    <main class="editor-wrap">
+      <p id="empty-editor" class="empty">בחרו אנימציה מהרשימה או צרו חדשה.</p>
+
+      <form id="editor" class="editor" hidden novalidate>
+        <div class="editor-head">
+          <input id="f-name" class="title-input" required maxlength="120" placeholder="שם האנימציה">
+          <span id="f-status" class="status-pill"></span>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <h2>הגדרות</h2>
+            <label>מנוע רינדור
+              <select id="f-engine">
+                <option value="confetti">קונפטי (canvas-confetti)</option>
+                <option value="lottie">Lottie (קובץ JSON)</option>
+                <option value="emoji">גשם אימוג'י</option>
+              </select>
+            </label>
+            <label>רמת נדירות
+              <select id="f-rarity">
+                <option value="common">נפוצה</option>
+                <option value="rare">נדירה</option>
+                <option value="epic">אפית</option>
+                <option value="legendary">אגדית</option>
+              </select>
+            </label>
+            <label>משקל (הסתברות): <strong id="f-weight-val">50</strong>
+              <input id="f-weight" type="range" min="1" max="100" value="50">
+            </label>
+            <p id="f-prob" class="hint"></p>
+            <label>תגיות (מופרדות בפסיק)
+              <input id="f-tags" placeholder="חגיגה, קיץ">
+            </label>
+          </div>
+
+          <div class="card">
+            <h2>קובץ</h2>
+            <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="העלאת קובץ">
+              <p>גררו לכאן קובץ Lottie (‎.json) או לחצו לבחירה</p>
+              <input id="file-input" type="file" accept=".json,application/json" hidden>
+            </div>
+            <p id="f-file" class="hint"></p>
+            <h2>תצורה (JSON)</h2>
+            <textarea id="f-config" rows="9" spellcheck="false" dir="ltr"></textarea>
+            <p id="config-error" class="error"></p>
+          </div>
+
+          <div class="card preview-card">
+            <h2>תצוגה מקדימה</h2>
+            <div id="preview" class="preview"><span class="preview-hint">לחצו "הפעל" לצפייה</span></div>
+            <button id="preview-btn" class="btn" type="button">▶ הפעל</button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="save-btn" class="btn primary" type="submit">שמירה</button>
+          <span id="lifecycle" class="lifecycle"></span>
+          <button id="delete-btn" class="btn danger" type="button" hidden>מחיקה</button>
+          <span id="save-msg" class="msg" role="status"></span>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <script type="module" src="../js/admin.js"></script>
+</body>
+</html>

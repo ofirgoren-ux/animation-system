@@ -1,0 +1,149 @@
+// מנוע רינדור צד לקוח (Client Renderer)
+// קורא את engine_type של האנימציה ומפעיל את הספרייה המתאימה.
+// כל ספרייה נטענת רק בפעם הראשונה שצריך אותה.
+
+const LIBS = {
+  confetti: 'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.js',
+  lottie: 'https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js',
+};
+
+const scriptCache = new Map();
+function loadScript(src) {
+  if (!scriptCache.has(src)) {
+    scriptCache.set(src, new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.onload = resolve;
+      s.onerror = () => { scriptCache.delete(src); reject(new Error('טעינת ספרייה נכשלה: ' + src)); };
+      document.head.appendChild(s);
+    }));
+  }
+  return scriptCache.get(src);
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- מנועים ----------
+const engines = {
+  confetti: {
+    async prepare() {
+      await loadScript(LIBS.confetti);
+      return {};
+    },
+    async play(anim, _data, stage) {
+      const canvas = document.createElement('canvas');
+      canvas.className = 'fx-layer';
+      stage.appendChild(canvas);
+      const fire = window.confetti.create(canvas, { resize: true, useWorker: true });
+      const bursts = Array.isArray(anim.config?.bursts) && anim.config.bursts.length
+        ? anim.config.bursts
+        : [anim.config || {}];
+      const shots = bursts.map(async ({ delay = 0, ...opts }) => {
+        if (delay) await wait(delay);
+        if (Array.isArray(opts.shapes)) {
+          opts.shapes = opts.shapes.filter((s) => ['square', 'circle', 'star'].includes(s));
+        }
+        return fire({ disableForReducedMotion: true, ...opts });
+      });
+      await Promise.all(shots);
+      fire.reset();
+      canvas.remove(); // ניקוי זיכרון מיד לאחר ההפעלה
+    },
+  },
+
+  lottie: {
+    async prepare(anim) {
+      const url = anim.assets?.file;
+      if (!url) throw new Error('לאנימציה אין קובץ Lottie');
+      const [, res] = await Promise.all([loadScript(LIBS.lottie), fetch(url)]);
+      if (!res.ok) throw new Error('הורדת קובץ Lottie נכשלה');
+      return { json: await res.json() };
+    },
+    play(anim, data, stage) {
+      return new Promise((resolve) => {
+        const box = document.createElement('div');
+        box.className = 'fx-layer fx-lottie';
+        stage.appendChild(box);
+        const player = window.lottie.loadAnimation({
+          container: box,
+          renderer: 'svg',
+          loop: false,
+          autoplay: true,
+          animationData: data.json,
+          rendererSettings: { preserveAspectRatio: 'xMidYMid meet' },
+        });
+        if (anim.config?.speed) player.setSpeed(Number(anim.config.speed) || 1);
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          player.destroy();
+          box.remove();
+          resolve();
+        };
+        player.addEventListener('complete', finish);
+        player.addEventListener('data_failed', finish);
+        setTimeout(finish, Number(anim.config?.maxDuration) || 10000); // רשת ביטחון
+      });
+    },
+  },
+
+  emoji: {
+    async prepare() { return {}; },
+    async play(anim, _data, stage) {
+      const cfg = anim.config || {};
+      const emojis = Array.isArray(cfg.emojis) && cfg.emojis.length ? cfg.emojis : ['🎉'];
+      const count = Math.min(Number(cfg.count) || 30, 150);
+      const duration = Math.min(Number(cfg.duration) || 2500, 8000);
+      const layer = document.createElement('div');
+      layer.className = 'fx-layer fx-emoji';
+      stage.appendChild(layer);
+      const h = stage.clientHeight || window.innerHeight;
+      const runs = [];
+      for (let i = 0; i < count; i++) {
+        const el = document.createElement('span');
+        el.textContent = emojis[i % emojis.length];
+        el.style.left = Math.random() * 100 + '%';
+        el.style.fontSize = 18 + Math.random() * 22 + 'px';
+        layer.appendChild(el);
+        const drift = (Math.random() - 0.5) * 120;
+        const a = el.animate(
+          [
+            { transform: 'translate(0, -60px) rotate(0deg)', opacity: 1 },
+            { transform: `translate(${drift}px, ${h + 60}px) rotate(${(Math.random() - 0.5) * 540}deg)`, opacity: 0.9 },
+          ],
+          { duration: duration * (0.6 + Math.random() * 0.4), delay: Math.random() * duration * 0.4, easing: 'cubic-bezier(.3,.1,.6,1)', fill: 'forwards' },
+        );
+        runs.push(a.finished.catch(() => {}));
+      }
+      await Promise.all(runs);
+      layer.remove();
+    },
+  },
+};
+
+export const ENGINE_TYPES = Object.keys(engines);
+
+export class Renderer {
+  constructor(stage) {
+    this.stage = stage;
+  }
+
+  // מחזיר Promise לנתונים שהמנוע צריך (לטעינה מראש)
+  prepare(anim) {
+    const engine = engines[anim.engine_type];
+    if (!engine) return Promise.reject(new Error('מנוע לא מוכר: ' + anim.engine_type));
+    return engine.prepare(anim);
+  }
+
+  async play(anim, prepared) {
+    const engine = engines[anim.engine_type];
+    const data = await (prepared || this.prepare(anim));
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && anim.engine_type !== 'lottie') {
+      await wait(300);
+      return;
+    }
+    await engine.play(anim, data, this.stage);
+  }
+}
