@@ -3,24 +3,13 @@ import { QUEUE } from './config.js';
 import { getSupabase } from './supabase.js';
 import { demoBatch } from './demo-data.js';
 
-const LOG_KEY = 'anim.playLog.v1';
-const DEVICE_KEY = 'anim.deviceId.v1';
+const LOG_KEY = 'anim.playLog.v2';
 const MAX_LOG = 500;
+const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
 
 function storage() {
   try { return window.localStorage; } catch { return null; }
 }
-
-export function getDeviceId() {
-  const ls = storage();
-  let id = ls?.getItem(DEVICE_KEY);
-  if (!id) {
-    id = crypto.randomUUID();
-    ls?.setItem(DEVICE_KEY, id);
-  }
-  return id;
-}
-
 function readLog() {
   try { return JSON.parse(storage()?.getItem(LOG_KEY) || '[]'); } catch { return []; }
 }
@@ -29,45 +18,53 @@ function writeLog(log) {
 }
 
 export class AnimationQueue {
-  constructor(renderer) {
+  // onServerUnlocks: נקרא עם מזהי הישגים שהשרת פתח בסנכרון
+  constructor(renderer, { onServerUnlocks } = {}) {
     this.renderer = renderer;
     this.items = [];          // [{ anim, prepared: Promise|null }]
     this.fetching = null;
-    this.deviceId = getDeviceId();
+    this.onServerUnlocks = onServerUnlocks || (() => {});
   }
 
   get pendingEvents() { return readLog().length; }
 
-  // רושם הפעלה מקומית — יישלח עם המשיכה הבאה
-  logPlay(anim) {
+  // רושם הפעלה מקומית, עם השעה המקומית ואזור הזמן. נשלח עם המשיכה הבאה.
+  logPlay(anim, { replay = false } = {}) {
+    const now = new Date();
     const log = readLog();
-    log.push({ id: crypto.randomUUID(), animation_id: anim.id, played_at: new Date().toISOString() });
+    log.push({
+      id: crypto.randomUUID(), animation_id: anim.id, played_at: now.toISOString(),
+      tz: TZ, local_hour: now.getHours(), local_dow: now.getDay(), replay,
+    });
     writeLog(log);
+  }
+
+  // שולח את הלוג לשרת. size=0: רק סנכרון, בלי לבקש אנימציות.
+  async call(size, exclude = []) {
+    const sb = await getSupabase();
+    if (!sb) {
+      writeLog([]); // במצב הדגמה אין שרת לשלוח אליו
+      return demoBatch(size, exclude);
+    }
+    const events = readLog();
+    const { data, error } = await sb.rpc('next_batch_v2', { p_events: events, p_size: size, p_exclude: exclude });
+    if (error) throw error;
+    const sent = new Set(events.map((e) => e.id));
+    writeLog(readLog().filter((e) => !sent.has(e.id))); // אירועים חדשים שנוספו בינתיים נשארים
+    if (data?.unlocked?.length) this.onServerUnlocks(data.unlocked);
+    return data?.batch || [];
+  }
+
+  sync() {
+    if (!this.pendingEvents) return Promise.resolve();
+    return this.call(0).catch(() => {});
   }
 
   async fetchBatch() {
     if (this.fetching) return this.fetching;
     const exclude = this.items.map((i) => i.anim.id);
     this.fetching = (async () => {
-      const sb = await getSupabase();
-      let batch;
-      if (!sb) {
-        batch = demoBatch(QUEUE.batchSize, exclude);
-        writeLog([]); // במצב הדגמה אין שרת לשלוח אליו
-      } else {
-        const events = readLog();
-        const { data, error } = await sb.rpc('next_batch', {
-          p_user_id: this.deviceId,
-          p_events: events,
-          p_size: QUEUE.batchSize,
-          p_exclude: exclude,
-        });
-        if (error) throw error;
-        // השרת קיבל — מוחקים רק את מה שנשלח (אירועים חדשים שנוספו בינתיים נשארים)
-        const sent = new Set(events.map((e) => e.id));
-        writeLog(readLog().filter((e) => !sent.has(e.id)));
-        batch = data || [];
-      }
+      const batch = await this.call(QUEUE.batchSize, exclude);
       for (const anim of batch) this.items.push({ anim, prepared: null });
       this.preloadAhead();
       return batch.length;
@@ -75,7 +72,7 @@ export class AnimationQueue {
     return this.fetching;
   }
 
-  // טוען מראש רק את מספר הקבצים הקטן שבראש התור
+  // טוען מראש רק את מספר הקבצים הקטן שבראש התור (כולל הקול)
   preloadAhead() {
     this.items.slice(0, QUEUE.preload).forEach((item) => {
       if (!item.prepared) {

@@ -121,29 +121,123 @@ const engines = {
       layer.remove();
     },
   },
+  // וידאו (MP4/WebM): הקול נמצא בתוך הקובץ עצמו
+  video: {
+    async prepare(anim) {
+      const url = anim.assets?.file;
+      if (!url) throw new Error('לאנימציה אין קובץ וידאו');
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('הורדת הווידאו נכשלה');
+      return { src: URL.createObjectURL(await res.blob()) };
+    },
+    play(anim, data, stage) {
+      return new Promise((resolve) => {
+        const v = document.createElement('video');
+        v.className = 'fx-layer fx-video';
+        v.src = data.src;
+        v.playsInline = true;
+        v.muted = isMuted();
+        v.style.objectFit = anim.config?.fit === 'cover' ? 'cover' : 'contain';
+        stage.appendChild(v);
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          v.pause();
+          v.remove();
+          URL.revokeObjectURL(data.src); // ניקוי זיכרון
+          resolve();
+        };
+        v.addEventListener('ended', finish);
+        v.addEventListener('error', finish);
+        setTimeout(finish, Number(anim.config?.maxDuration) || 15000);
+        v.play().catch(() => { v.muted = true; v.play().catch(finish); });
+      });
+    },
+  },
 };
 
 export const ENGINE_TYPES = Object.keys(engines);
+
+// ---------- קול ----------
+// קול נפרד מנוגן דרך Web Audio: נטען ומפוענח מראש, ומתחיל באותו רגע עם האנימציה.
+const MUTE_KEY = 'anim.muted.v1';
+let audioCtx = null;
+let muted = (() => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } })();
+
+export const isMuted = () => muted;
+export function setMuted(value) {
+  muted = Boolean(value);
+  try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch { /* חסום */ }
+}
+
+function ctx() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    audioCtx = new AC();
+  }
+  return audioCtx;
+}
+
+// חייב להיקרא מתוך הלחיצה עצמה, כדי שהדפדפן יאפשר השמעת קול
+export function unlockAudio() {
+  const c = ctx();
+  if (c && c.state === 'suspended') c.resume().catch(() => {});
+}
+
+async function prepareSound(url) {
+  const c = ctx();
+  if (!c || !url) return null;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('הורדת הקול נכשלה');
+  const buf = await res.arrayBuffer();
+  return new Promise((resolve, reject) => c.decodeAudioData(buf, resolve, reject));
+}
+
+function playSound(buffer, volume = 1) {
+  const c = ctx();
+  if (!c || !buffer || muted) return null;
+  const src = c.createBufferSource();
+  const gain = c.createGain();
+  gain.gain.value = Math.max(0, Math.min(1, Number(volume) || 1));
+  src.buffer = buffer;
+  src.connect(gain).connect(c.destination);
+  src.start();
+  return src;
+}
 
 export class Renderer {
   constructor(stage) {
     this.stage = stage;
   }
 
-  // מחזיר Promise לנתונים שהמנוע צריך (לטעינה מראש)
+  // מחזיר Promise לכל מה שהאנימציה צריכה (קבצים וקול) לטעינה מראש
   prepare(anim) {
     const engine = engines[anim.engine_type];
     if (!engine) return Promise.reject(new Error('מנוע לא מוכר: ' + anim.engine_type));
-    return engine.prepare(anim);
+    const soundUrl = anim.assets?.sound;
+    return Promise.all([
+      engine.prepare(anim),
+      soundUrl ? prepareSound(soundUrl).catch(() => null) : null,
+    ]).then(([data, sound]) => ({ data, sound }));
   }
 
   async play(anim, prepared) {
     const engine = engines[anim.engine_type];
-    const data = await (prepared || this.prepare(anim));
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && anim.engine_type !== 'lottie') {
-      await wait(300);
+    const { data, sound } = await (prepared || this.prepare(anim));
+    this.stopSound();
+    // האנימציה והקול מתחילים יחד. אם האנימציה נגמרת קודם, הקול ממשיך עד הסוף.
+    this.currentSound = playSound(sound, anim.config?.volume ?? 1);
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && anim.engine_type === 'confetti') {
+      await wait(sound ? sound.duration * 1000 : 300);
       return;
     }
     await engine.play(anim, data, this.stage);
+  }
+
+  stopSound() {
+    try { this.currentSound?.stop(); } catch { /* כבר נעצר */ }
+    this.currentSound = null;
   }
 }
