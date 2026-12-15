@@ -11,12 +11,78 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <main class="app">
+  <!-- טעינה -->
+  <section id="loading-view" class="view app"><p class="center muted">טוען…</p></section>
+
+  <!-- כניסה והרשמה -->
+  <section id="auth-view" class="view app" hidden>
+    <header class="top"><h1>הפתעה בלחיצה</h1></header>
+    <div class="scroll">
+      <div id="auth-choose" class="stack">
+        <p class="lead">נכנסים פעם אחת, וההתקדמות נשמרת בכל מכשיר.</p>
+        <button id="auth-google" class="btn wide google" type="button"><span class="g">G</span> המשך עם Google</button>
+        <div class="or"><span>או</span></div>
+        <form id="auth-phone-form" class="card stack">
+          <label for="auth-phone">מספר טלפון</label>
+          <input id="auth-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="050-1234567" required dir="ltr">
+          <button class="btn primary wide" type="submit">שלחו לי קוד ב-SMS</button>
+        </form>
+        <form id="auth-email-form" class="card stack">
+          <label for="auth-email">אימייל</label>
+          <input id="auth-email" type="email" autocomplete="email" placeholder="name@example.com" required dir="ltr">
+          <button class="btn primary wide" type="submit">שלחו לי קוד במייל</button>
+        </form>
+      </div>
+      <form id="auth-code" class="card stack" hidden>
+        <p id="auth-code-msg"></p>
+        <label for="auth-code-input">קוד אימות</label>
+        <input id="auth-code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required dir="ltr" class="code-input">
+        <button class="btn primary wide" type="submit">כניסה</button>
+        <button id="auth-back" class="link" type="button">חזרה</button>
+      </form>
+      <p id="auth-error" class="error" role="alert"></p>
+    </div>
+  </section>
+
+  <!-- פרופיל -->
+  <section id="profile-view" class="view app" hidden>
+    <header class="top"><h1 id="profile-title">הפרופיל שלי</h1></header>
+    <form id="profile-form" class="scroll stack">
+      <div class="card stack">
+        <label for="pf-age">קבוצת גיל</label>
+        <select id="pf-age" required></select>
+      </div>
+      <div class="card stack">
+        <span class="label">מגדר</span>
+        <div id="pf-gender" class="chips"></div>
+      </div>
+      <div class="card stack">
+        <label for="pf-religion">דת <span class="muted">(לא חובה)</span></label>
+        <select id="pf-religion"></select>
+      </div>
+      <div class="card stack">
+        <span class="label">מהמכשיר <span class="muted">(אפשר לתקן)</span></span>
+        <div class="row2">
+          <label>מדינה<input id="pf-country" maxlength="2" dir="ltr"></label>
+          <label>שפה<input id="pf-language" maxlength="10" dir="ltr"></label>
+        </div>
+      </div>
+      <p id="profile-error" class="error" role="alert"></p>
+      <button class="btn primary wide" type="submit">שמירה</button>
+      <button id="profile-cancel" class="link" type="button" hidden>ביטול</button>
+    </form>
+  </section>
+
+  <!-- מסך הבית -->
+  <section id="home-view" class="view app" hidden>
     <header class="top">
       <h1>הפתעה בלחיצה</h1>
-      <span id="mode" class="mode-chip" hidden>מצב הדגמה</span>
+      <div class="top-actions">
+        <span id="mode" class="mode-chip" hidden>מצב הדגמה</span>
+        <button id="mute-btn" class="icon-btn" type="button" aria-label="השתקה">🔊</button>
+        <button id="menu-btn" class="icon-btn" type="button" aria-label="תפריט" aria-expanded="false">☰</button>
+      </div>
     </header>
-
     <section class="center">
       <button id="surprise" class="surprise-btn" type="button" disabled>
         <span class="surprise-icon" aria-hidden="true">✦</span>
@@ -24,12 +90,51 @@
       </button>
       <p id="reveal" class="reveal" aria-live="polite"></p>
     </section>
-
     <footer class="foot">
-      <span id="count">0 הפעלות</span>
-      <span id="sync" class="sync"></span>
+      <span id="count">0 לחיצות</span>
+      <span id="streak"></span>
     </footer>
-  </main>
+  </section>
+
+  <!-- חדר הגביעים -->
+  <section id="trophy-view" class="view app" hidden>
+    <header class="top">
+      <h1>ההישגים שלי</h1>
+      <button id="trophy-close" class="icon-btn" type="button" aria-label="חזרה">✕</button>
+    </header>
+    <nav class="tabs" role="tablist">
+      <button data-tab="achievements" class="active" type="button">הישגים</button>
+      <button data-tab="collection" type="button">אוסף</button>
+      <button data-tab="stats" type="button">סטטיסטיקה</button>
+    </nav>
+    <div class="scroll">
+      <div id="tab-achievements" class="tab-panel grid"></div>
+      <div id="tab-collection" class="tab-panel stack" hidden></div>
+      <div id="tab-stats" class="tab-panel stack" hidden></div>
+    </div>
+  </section>
+
+  <!-- תפריט -->
+  <div id="menu" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel" role="menu">
+      <p id="menu-user" class="muted small"></p>
+      <button class="sheet-item" data-action="trophy" type="button">🏆 הישגים וסטטיסטיקה</button>
+      <button class="sheet-item" data-action="profile" type="button">👤 הפרופיל שלי</button>
+      <button class="sheet-item" data-action="logout" type="button">↩ יציאה</button>
+    </div>
+  </div>
+
+  <!-- הודעת הישג -->
+  <div id="unlock" class="unlock" hidden role="status" aria-live="assertive">
+    <div class="unlock-card">
+      <div class="unlock-kicker">הישג חדש</div>
+      <div id="unlock-icon" class="unlock-icon"></div>
+      <div id="unlock-title" class="unlock-title"></div>
+      <div id="unlock-desc" class="unlock-desc"></div>
+      <button id="unlock-ok" class="btn primary" type="button">יופי!</button>
+    </div>
+  </div>
 
   <div id="stage" class="stage" aria-hidden="true"></div>
 
