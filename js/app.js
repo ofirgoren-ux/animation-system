@@ -66,15 +66,23 @@ async function boot() {
 }
 
 // מצב בדיקה: טוען אנימציה אחת לפי שם או מזהה
-async function loadTestAnim(key) {
+async function loadTestAnim(raw) {
+  // מקבל שם מלא, חלק מהשם או מזהה. קו תחתון נחשב רווח (נוח בקישורים: ?test=ירח_וזאב)
+  const key = raw.replace(/_/g, ' ').trim();
   if (sb) {
-    const isId = /^[0-9a-f-]{36}$/i.test(key);
-    const { data } = await sb.from('animations').select('*').eq(isId ? 'id' : 'name', key).limit(1);
-    return data?.[0] || null;
+    if (/^[0-9a-f-]{36}$/i.test(key)) {
+      const { data } = await sb.from('animations').select('*').eq('id', key).limit(1);
+      return data?.[0] || null;
+    }
+    const exact = await sb.from('animations').select('*').eq('name', key).limit(1);
+    if (exact.data?.[0]) return exact.data[0];
+    const part = await sb.from('animations').select('*').ilike('name', `%${key}%`).limit(1);
+    return part.data?.[0] || null;
   }
   const { DEMO_LIST } = await import('./demo-data.js');
   const { OBA_LIST } = await import('./oba-data.js');
-  return [...DEMO_LIST, ...OBA_LIST].find((a) => a.id === key || a.name === key) || null;
+  const all = [...DEMO_LIST, ...OBA_LIST];
+  return all.find((a) => a.id === key || a.name === key) || all.find((a) => a.name.includes(key)) || null;
 }
 
 async function fillQueue() {
