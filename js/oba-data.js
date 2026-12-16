@@ -273,8 +273,6 @@ export const OBA_LIST = [
     {
      "transition_ms": 200,
      "duration": 200,
-     "sound": "buzz",
-     "sound_loop": true,
      "advance": "tap_object",
      "tap_target": "fly",
      "tap_sound": "buzz",
@@ -287,8 +285,23 @@ export const OBA_LIST = [
        "dy": -2.198,
        "w": 0.671,
        "rot": -41,
-       "z": "front",
-       "loop": "wander"
+       "z": "front"
+      }
+     ]
+    },
+    {
+     "transition_ms": 700,
+     "duration": 700,
+     "easing": "ease-in",
+     "layers": [
+      {
+       "id": "fly",
+       "asset": "fly",
+       "dx": 1.6,
+       "dy": 2.9,
+       "w": 0.671,
+       "rot": 150,
+       "z": "front"
       }
      ]
     }
@@ -375,6 +388,37 @@ export const OBA_LIST = [
        "enter": "fade"
       }
      ]
+    },
+    {
+     "button": "hide",
+     "background": "#000000",
+     "transition_ms": 300,
+     "duration": 300,
+     "layers": [
+      {
+       "id": "moon",
+       "asset": "moon",
+       "dx": 0,
+       "dy": 0,
+       "w": 3.262,
+       "z": "front"
+      }
+     ]
+    },
+    {
+     "button": "hide",
+     "transition_ms": 600,
+     "duration": 600,
+     "layers": [
+      {
+       "id": "moon",
+       "asset": "moon",
+       "dx": 0.006,
+       "dy": 0.009,
+       "w": 1.562,
+       "z": "front"
+      }
+     ]
     }
    ],
    "wait_timeout_ms": 20000
@@ -457,7 +501,7 @@ export const OBA_LIST = [
        "dy": 0.179,
        "w": 3.37,
        "z": "front",
-       "enter": "fade"
+       "enter": "rise"
       }
      ]
     }

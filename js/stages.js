@@ -9,7 +9,7 @@
 //     "button": "show" | "hide",       // ברירת מחדל: show
 //     "background": "#000000" | null,  // צבע רקע למסך מלא. null מחזיר לרקע הרגיל
 //     "layers": [{ "id": "fly", "asset": "fly", "dx": 0, "dy": 0, "w": 0.7, "rot": 0,
-//                  "z": "front" | "back", "enter": "fade" | "grow" | "pop" | "bounce" | "none",
+//                  "z": "front" | "back", "enter": "fade" | "grow" | "pop" | "bounce" | "rise" | "none",
 //                  "frames": ["water1", "water2"], "frame_ms": 1000,  // החלפת תמונות בלולאה
 //                  "loop": "wander",                                  // תנועה חופשית על המסך
 //                  "text": "...", "size": 0.13, "color": "#707070" }],
@@ -196,6 +196,8 @@ class Scene {
 
   apply(st, t) {
     const { cx, cy, D } = this.g;
+    // הכפתור נעלם ומופיע באותו קצב של השלב, כדי שהמעבר ייראה רציף (למשל כפתור שהופך בהדרגה לאדום)
+    this.button.style.transition = `opacity ${t}ms ease`;
     this.button.classList.toggle('scene-hidden', st.button === 'hide');
     this.bg.style.transition = `background-color ${t}ms ease`;
     this.bg.style.backgroundColor = st.background || 'transparent';
@@ -267,6 +269,18 @@ class Scene {
     else if (kind === 'bounce') {
       easing = 'linear';
       frames = [0, 1.18, 0.9, 1.06, 0.97, 1].map((s, i, a) => ({ transform: this.transform(target, D, layer.w0, s || 0.01), opacity: i ? target.opacity : 0, offset: i / (a.length - 1) }));
+    } else if (kind === 'rise') {
+      // מילוי מלמטה: השכבה נחתכת לעיגול של הכפתור, והתמונה עולה מתחתיו
+      const W = layer.el.offsetWidth || target.w * D;
+      const H = layer.el.offsetHeight || W;
+      const bx = W / 2 - target.dx * D;
+      const by = H / 2 - target.dy * D;
+      layer.el.style.clipPath = `circle(${D / 2}px at ${bx}px ${by}px)`;
+      const from = (spec.rise_from ?? 0.8) * D;
+      for (const img of layer.el.querySelectorAll('img')) {
+        img.animate([{ transform: `translateY(${from}px)` }, { transform: 'translateY(0)' }], { duration: Math.max(t, 1), easing: 'ease-out', fill: 'forwards' });
+      }
+      frames = [to, to];
     } else frames = [{ transform: to.transform, opacity: 0 }, to];
     layer.anim = layer.el.animate(frames, { duration: Math.max(t, 1), easing, fill: 'forwards' });
     layer.state = { ...target };
@@ -333,6 +347,7 @@ class Scene {
     this.layers.clear();
     this.bg.style.transition = `background-color ${t}ms ease`;
     this.bg.style.backgroundColor = 'transparent';
+    this.button.style.transition = `opacity ${t}ms ease`;
     this.button.classList.remove('scene-hidden');
     await wait(t);
   }
@@ -346,6 +361,7 @@ class Scene {
     this.bg.remove();
     this.root.classList.remove('scene-active');
     this.button.classList.remove('scene-hidden', 'in-scene');
+    this.button.style.transition = '';
     this.mock?.remove();
   }
 }
