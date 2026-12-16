@@ -208,6 +208,8 @@ class Scene {
       const target = spec.clip === 'button'
         ? { dx: 0, dy: 0, w: 1, rot: 0, opacity: spec.opacity ?? 1 }
         : { dx: spec.dx ?? 0, dy: spec.dy ?? 0, w: spec.w ?? 1, rot: spec.rot ?? 0, opacity: spec.opacity ?? 1 };
+      // אובייקט שצריך ללחוץ עליו (למשל הזבוב) תמיד נשאר בתוך המסך, כדי שאפשר יהיה ללחוץ עליו
+      if ((st.advance === 'tap_object' && st.tap_target === id) || spec.keep_inside) this.keepInside(target, spec, D);
       let layer = this.layers.get(id);
       if (!layer) {
         layer = this.createLayer(id, spec, D);
@@ -225,6 +227,19 @@ class Scene {
     for (const [id, layer] of this.layers) {
       if (!next.has(id)) { this.exit(layer, t); this.layers.delete(id); }
     }
+  }
+
+  keepInside(target, spec, D) {
+    const r = this.root.getBoundingClientRect();
+    const { cx, cy } = this.g;
+    const ratio = this.data.images[spec.asset || spec.frames?.[0]]?.ratio || 1;
+    // רדיוס שמכסה את התמונה גם כשהיא מסובבת
+    const hw = Math.hypot(target.w * D, target.w * D * ratio) / 2;
+    const hh = hw;
+    const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+    // שוליים: 16 פיקסלים מהצדדים, ומרווח גדול יותר למעלה ולמטה (כותרת, סרגל הדפדפן)
+    target.dx = clamp(target.dx, (16 + hw - cx) / D, (r.width - 16 - hw - cx) / D);
+    target.dy = clamp(target.dy, (80 + hh - cy) / D, (r.height - 80 - hh - cy) / D);
   }
 
   createLayer(id, spec, D) {
