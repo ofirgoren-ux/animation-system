@@ -1,0 +1,351 @@
+// מנוע "שלבים": אנימציה שבנויה מרצף שלבים סביב הכפתור.
+// הכל מתחיל ונגמר בכפתור. כל שלב קובע מה קורה לכפתור ולרקע, אילו שכבות מוצגות,
+// איזה קול מתנגן, ומה מעביר לשלב הבא: זמן, לחיצה על הכפתור, או לחיצה על אובייקט.
+//
+// מבנה config (כל המידות ביחידות של קוטר הכפתור, ומרכז הכפתור הוא 0,0):
+// {
+//   "wait_timeout_ms": 20000,          // כמה זמן לחכות ללחיצה לפני שהאנימציה נגמרת בלי להיחשב
+//   "stages": [{
+//     "button": "show" | "hide",       // ברירת מחדל: show
+//     "background": "#000000" | null,  // צבע רקע למסך מלא. null מחזיר לרקע הרגיל
+//     "layers": [{ "id": "fly", "asset": "fly", "dx": 0, "dy": 0, "w": 0.7, "rot": 0,
+//                  "z": "front" | "back", "enter": "fade" | "grow" | "pop" | "bounce" | "none",
+//                  "frames": ["water1", "water2"], "frame_ms": 1000,  // החלפת תמונות בלולאה
+//                  "loop": "wander",                                  // תנועה חופשית על המסך
+//                  "text": "...", "size": 0.13, "color": "#707070" }],
+//     "transition_ms": 400,            // משך המעבר מהשלב הקודם
+//     "sound": "buzz", "sound_loop": false,
+//     "duration": 1000 | "sound",      // כמה זמן השלב רץ. בזמן הזה אין לחיצות
+//     "advance": "auto" | "tap_button" | "tap_object",
+//     "tap_target": "fly",             // ל-tap_object: מזהה השכבה שצריך ללחוץ עליה
+//     "tap_sound": "drop",             // צליל ברגע הלחיצה שמעבירה שלב
+//     "tap_haptic": true               // רטט ברגע הלחיצה. ברירת מחדל: רטט רק כשהכפתור מוצג
+//   }]
+// }
+// הקבצים עצמם נמצאים ב-assets.files: { "fly": "assets/oba/fly.gif", "buzz": "assets/oba/buzz.mp3" }
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const AUDIO_EXT = /\.(mp3|m4a|aac|wav|ogg|oga|webm)(\?|$)/i;
+
+export function vibrate(ms = 15) {
+  try { navigator.vibrate?.(ms); } catch { /* לא נתמך */ }
+}
+
+// חיווי ויזואלי ללחיצה: הכפתור "נשקע" לרגע
+export function pressFeedback(button, { haptic = true } = {}) {
+  if (button) {
+    button.classList.remove('pressed');
+    void button.offsetWidth;
+    button.classList.add('pressed');
+    setTimeout(() => button.classList.remove('pressed'), 160);
+  }
+  if (haptic) vibrate(15);
+}
+
+// tools: { resolve(url), prepareSound(url), playBuffer(buffer, {loop}) }
+export function createStagesEngine(tools) {
+  return {
+    async prepare(anim) {
+      const files = anim.assets?.files || {};
+      const stages = anim.config?.stages;
+      if (!Array.isArray(stages) || !stages.length) throw new Error('לאנימציה אין שלבים (config.stages)');
+      const used = new Set();
+      for (const st of stages) {
+        if (st.sound) used.add(st.sound);
+        if (st.tap_sound) used.add(st.tap_sound);
+        for (const l of st.layers || []) {
+          if (l.asset) used.add(l.asset);
+          for (const f of l.frames || []) used.add(f);
+        }
+      }
+      const images = {};
+      const sounds = {};
+      // כל הקבצים של כל השלבים נטענים מראש, כדי שלא יהיה עיכוב בין שלב לשלב
+      await Promise.all([...used].map(async (key) => {
+        const url = files[key];
+        if (!url) throw new Error('חסר קובץ: ' + key);
+        const full = tools.resolve(url);
+        if (AUDIO_EXT.test(url)) {
+          sounds[key] = await tools.prepareSound(full).catch(() => null);
+        } else {
+          const img = new Image();
+          img.decoding = 'async';
+          img.src = full;
+          await img.decode().catch(() => { throw new Error('טעינת תמונה נכשלה: ' + key); });
+          images[key] = { src: full, ratio: img.naturalHeight / img.naturalWidth || 1 };
+        }
+      }));
+      return { images, sounds };
+    },
+
+    // env: { root, button } — root הוא האלמנט שבו מציירים, button הוא הכפתור האמיתי
+    async play(anim, data, stageEl, env = {}) {
+      const scene = new Scene(anim, data, stageEl, env, tools);
+      try {
+        return await scene.run();
+      } finally {
+        scene.cleanup();
+      }
+    },
+  };
+}
+
+class Scene {
+  constructor(anim, data, stageEl, env, tools) {
+    this.anim = anim;
+    this.data = data;
+    this.tools = tools;
+    this.root = env.root || stageEl;
+    this.button = env.button || null;
+    this.mock = null;
+    if (!this.button) {
+      // תצוגה מקדימה: אין כפתור אמיתי, אז יוצרים כפתור דמה במרכז
+      this.mock = document.createElement('div');
+      this.mock.className = 'mock-btn';
+      this.root.appendChild(this.mock);
+      this.button = this.mock;
+    }
+    this.layers = new Map();
+    this.loops = [];
+    this.sound = null;
+    this.bg = document.createElement('div');
+    this.bg.className = 'scene-bg';
+    this.root.appendChild(this.bg);
+    this.root.classList.add('scene-active');
+    this.button.classList.add('in-scene');
+  }
+
+  geometry() {
+    const r = this.root.getBoundingClientRect();
+    const b = this.button.getBoundingClientRect();
+    return { cx: b.left - r.left + b.width / 2, cy: b.top - r.top + b.height / 2, D: b.width || 120 };
+  }
+
+  playSound(key, loop = false) {
+    const buf = this.data.sounds[key];
+    if (!buf) return null;
+    return this.tools.playBuffer(buf, { loop });
+  }
+
+  stopLoopSound() {
+    try { this.loopSound?.stop(); } catch { /* כבר נעצר */ }
+    this.loopSound = null;
+  }
+
+  async run() {
+    const stages = this.anim.config.stages;
+    const timeout = Number(this.anim.config.wait_timeout_ms) || 20000;
+    this.g = this.geometry();
+    for (let i = 0; i < stages.length; i++) {
+      const st = stages[i];
+      const t = st.transition_ms ?? 400;
+      this.apply(st, t);
+      if (st.sound) {
+        if (st.sound_loop) { this.stopLoopSound(); this.loopSound = this.playSound(st.sound, true); } else this.playSound(st.sound);
+      }
+      let dur = st.duration ?? t;
+      if (dur === 'sound') dur = (this.data.sounds[st.sound]?.duration || 1) * 1000;
+      await wait(Number(dur) || 0);
+      const adv = st.advance || 'auto';
+      if (adv === 'auto') continue;
+      const ok = await this.waitTap(st, timeout);
+      if (!ok) return { completed: false };
+    }
+    await this.finish();
+    return { completed: true };
+  }
+
+  // מחכה ללחיצה, בלי שום רמז על המסך
+  waitTap(st, timeout) {
+    return new Promise((resolve) => {
+      let target;
+      if (st.advance === 'tap_object') {
+        target = this.layers.get(st.tap_target)?.el;
+        if (!target) { resolve(true); return; }
+        target.classList.add('tappable');
+      } else {
+        target = this.button;
+      }
+      // הכפתור האמיתי מנוטרל בזמן האנימציה. כשהשלב מחכה ללחיצה עליו, מאפשרים לחיצה
+      const wasDisabled = this.button.disabled;
+      if (st.advance === 'tap_button' && wasDisabled) this.button.disabled = false;
+      const done = (ok) => {
+        if (st.advance === 'tap_button' && wasDisabled) this.button.disabled = true;
+        clearTimeout(timer);
+        target.removeEventListener('click', onTap);
+        target.classList.remove('tappable');
+        document.removeEventListener('visibilitychange', onHide);
+        resolve(ok);
+      };
+      const onTap = (e) => {
+        e.stopPropagation();
+        const buttonShown = st.button !== 'hide' && st.advance === 'tap_button';
+        const haptic = st.tap_haptic ?? buttonShown;
+        if (buttonShown) pressFeedback(this.button, { haptic });
+        else if (haptic) vibrate(15);
+        if (st.tap_sound) this.playSound(st.tap_sound);
+        done(true);
+      };
+      // משתמש שיצא מהאפליקציה באמצע: האנימציה נגמרת ולא נחשבת
+      const onHide = () => { if (document.hidden) done(false); };
+      const timer = setTimeout(() => done(false), timeout);
+      target.addEventListener('click', onTap);
+      document.addEventListener('visibilitychange', onHide);
+    });
+  }
+
+  apply(st, t) {
+    const { cx, cy, D } = this.g;
+    this.button.classList.toggle('scene-hidden', st.button === 'hide');
+    this.bg.style.transition = `background-color ${t}ms ease`;
+    this.bg.style.backgroundColor = st.background || 'transparent';
+    const next = new Set();
+    for (const spec of st.layers || []) {
+      const id = spec.id || spec.asset || spec.text;
+      next.add(id);
+      const target = { dx: spec.dx ?? 0, dy: spec.dy ?? 0, w: spec.w ?? 1, rot: spec.rot ?? 0, opacity: spec.opacity ?? 1 };
+      let layer = this.layers.get(id);
+      if (!layer) {
+        layer = this.createLayer(id, spec, D);
+        layer.el.style.left = cx + 'px';
+        layer.el.style.top = cy + 'px';
+        this.layers.set(id, layer);
+        this.enter(layer, spec, target, t, D);
+      } else {
+        this.moveTo(layer, target, t, D, spec.easing);
+      }
+      layer.el.style.zIndex = spec.z === 'back' ? 1 : 3;
+      layer.spec = spec;
+      if (spec.loop === 'wander' && !layer.wandering) this.wander(layer, D, t);
+    }
+    for (const [id, layer] of this.layers) {
+      if (!next.has(id)) { this.exit(layer, t); this.layers.delete(id); }
+    }
+  }
+
+  createLayer(id, spec, D) {
+    const el = document.createElement('div');
+    el.className = 'scene-layer';
+    el.dataset.id = id;
+    const w0 = spec.w ?? 1;
+    el.style.width = w0 * D + 'px';
+    if (spec.text) {
+      el.classList.add('scene-text');
+      el.textContent = spec.text;
+      el.style.fontSize = (spec.size ?? 0.13) * D + 'px';
+      if (spec.color) el.style.color = spec.color;
+    } else {
+      const keys = spec.frames || [spec.asset];
+      keys.forEach((k, i) => {
+        const im = this.data.images[k];
+        if (!im) return;
+        const img = document.createElement('img');
+        img.src = im.src;
+        img.alt = '';
+        img.draggable = false;
+        if (i > 0) img.classList.add('frame-next');
+        el.appendChild(img);
+      });
+      if (spec.frames?.length > 1) this.swapFrames(el, spec.frame_ms || 1000);
+    }
+    this.root.appendChild(el);
+    return { el, w0, state: { dx: 0, dy: 0, w: w0, rot: 0, opacity: 0 }, anim: null };
+  }
+
+  transform(s, D, w0, extraScale = 1) {
+    return `translate(-50%, -50%) translate(${s.dx * D}px, ${s.dy * D}px) rotate(${s.rot}deg) scale(${(s.w / w0) * extraScale})`;
+  }
+
+  enter(layer, spec, target, t, D) {
+    const kind = spec.enter || 'fade';
+    const to = { transform: this.transform(target, D, layer.w0), opacity: target.opacity };
+    let frames;
+    let easing = spec.easing || 'ease-out';
+    if (kind === 'none' || t === 0) frames = [to, to];
+    else if (kind === 'grow') frames = [{ transform: this.transform(target, D, layer.w0, 0.15), opacity: 0 }, to];
+    else if (kind === 'pop') frames = [{ transform: this.transform(target, D, layer.w0, 0.3), opacity: 0 }, { transform: this.transform(target, D, layer.w0, 1.08), opacity: target.opacity, offset: 0.7 }, to];
+    else if (kind === 'bounce') {
+      easing = 'linear';
+      frames = [0, 1.18, 0.9, 1.06, 0.97, 1].map((s, i, a) => ({ transform: this.transform(target, D, layer.w0, s || 0.01), opacity: i ? target.opacity : 0, offset: i / (a.length - 1) }));
+    } else frames = [{ transform: to.transform, opacity: 0 }, to];
+    layer.anim = layer.el.animate(frames, { duration: Math.max(t, 1), easing, fill: 'forwards' });
+    layer.state = { ...target };
+  }
+
+  moveTo(layer, target, t, D, easing = 'ease-in-out') {
+    if (layer.wandering) { layer.wandering = false; layer.wanderAnim?.cancel(); }
+    const from = { transform: getComputedStyle(layer.el).transform, opacity: getComputedStyle(layer.el).opacity };
+    layer.anim?.cancel();
+    layer.anim = layer.el.animate([from, { transform: this.transform(target, D, layer.w0), opacity: target.opacity }],
+      { duration: Math.max(t, 1), easing, fill: 'forwards' });
+    layer.state = { ...target };
+  }
+
+  exit(layer, t) {
+    if (layer.wandering) { layer.wandering = false; layer.wanderAnim?.cancel(); }
+    const from = { transform: getComputedStyle(layer.el).transform, opacity: getComputedStyle(layer.el).opacity };
+    layer.anim?.cancel();
+    const a = layer.el.animate([from, { transform: from.transform, opacity: 0 }], { duration: Math.max(t, 1), fill: 'forwards' });
+    a.finished.catch(() => {}).then(() => layer.el.remove());
+  }
+
+  // תנועה חופשית על המסך (למשל זבוב): כל פעם לנקודה אקראית, עם הפנייה לכיוון התנועה
+  wander(layer, D, t) {
+    layer.wandering = true;
+    const r = this.root.getBoundingClientRect();
+    const { cx, cy } = this.g;
+    const step = async () => {
+      await wait(t);
+      while (layer.wandering && layer.el.isConnected) {
+        const from = layer.state;
+        const nx = (Math.random() * (r.width - 80) + 40 - cx) / D;
+        const ny = (Math.random() * (r.height - 160) + 80 - cy) / D;
+        const rot = (Math.atan2(ny - from.dy, nx - from.dx) * 180) / Math.PI + 90;
+        const to = { ...from, dx: nx, dy: ny, rot };
+        const dist = Math.hypot(nx - from.dx, ny - from.dy) * D;
+        const ms = Math.max(350, Math.min(1100, dist * 2.2));
+        layer.wanderAnim = layer.el.animate(
+          [{ transform: getComputedStyle(layer.el).transform }, { transform: this.transform(to, D, layer.w0) }],
+          { duration: ms, easing: 'ease-in-out', fill: 'forwards' });
+        layer.state = to;
+        await layer.wanderAnim.finished.catch(() => {});
+        if (Math.random() < 0.35) await wait(200 + Math.random() * 500); // עוצר לרגע, כמו זבוב
+      }
+    };
+    step();
+  }
+
+  swapFrames(el, ms) {
+    let on = false;
+    const id = setInterval(() => {
+      on = !on;
+      el.querySelectorAll('.frame-next').forEach((img) => { img.style.opacity = on ? 1 : 0; });
+    }, ms);
+    this.loops.push(id);
+    [...el.querySelectorAll('.frame-next')].forEach((img) => { img.style.transition = `opacity ${ms}ms linear`; });
+  }
+
+  // השלב האחרון נגמר: הכל חוזר לכפתור
+  async finish() {
+    const t = 350;
+    this.stopLoopSound();
+    for (const [, layer] of this.layers) this.exit(layer, t);
+    this.layers.clear();
+    this.bg.style.transition = `background-color ${t}ms ease`;
+    this.bg.style.backgroundColor = 'transparent';
+    this.button.classList.remove('scene-hidden');
+    await wait(t);
+  }
+
+  cleanup() {
+    this.stopLoopSound();
+    this.loops.forEach(clearInterval);
+    for (const [, layer] of this.layers) { layer.wandering = false; layer.el.remove(); }
+    this.layers.clear();
+    this.root.querySelectorAll('.scene-layer').forEach((el) => el.remove());
+    this.bg.remove();
+    this.root.classList.remove('scene-active');
+    this.button.classList.remove('scene-hidden', 'in-scene');
+    this.mock?.remove();
+  }
+}

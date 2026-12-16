@@ -22,12 +22,14 @@ export const DEMO_LIST = [
       { delay: 500, particleCount: 150, spread: 160, colors: ['#FFD166', '#FFFFFF'], shapes: ['star'], scalar: 1.4, origin: { y: 0.5 } }] } },
 ];
 
+import { OBA_LIST } from './oba-data.js';
+
 // אותו אלגוריתם כמו בשרת: מפתח = -ln(1-U)/weight, הקטנים ביותר נבחרים
 export function demoBatch(size, exclude = []) {
-  return DEMO_LIST
+  return [...DEMO_LIST, ...OBA_LIST]
     .filter((a) => !exclude.includes(a.id))
     .map((a) => ({ a, key: -Math.log(1 - Math.random()) / a.weight }))
     .sort((x, y) => x.key - y.key)
     .slice(0, size)
-    .map(({ a }) => ({ ...a, assets: {} }));
+    .map(({ a }) => ({ ...a, assets: a.assets || {} }));
 }

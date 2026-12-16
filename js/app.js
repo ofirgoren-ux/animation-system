@@ -1,6 +1,7 @@
 import { isConfigured } from './config.js';
 import { getSupabase } from './supabase.js';
 import { Renderer, unlockAudio, isMuted, setMuted } from './renderer.js';
+import { pressFeedback } from './stages.js';
 import { AnimationQueue } from './queue.js';
 import { Progress } from './progress.js';
 import { signIn, loadProfile, editProfile } from './auth.js';
@@ -95,19 +96,27 @@ function revealAnim(anim) {
 }
 
 $('surprise').addEventListener('click', async () => {
-  if (busy) return;
+  if (busy) return; // בזמן שאנימציה רצה אין לחיצה נוספת (מנוע השלבים מטפל בלחיצות שלו)
   unlockAudio(); // חייב לקרות בתוך הלחיצה עצמה
+  pressFeedback($('surprise')); // חיווי ויזואלי ורטט ברגע הלחיצה
   busy = true;
   setReady(false, '…');
+  $('reveal').classList.remove('show');
+  $('reveal').innerHTML = '';
   try {
     const item = await queue.next();
     if (!item) { setReady(false, 'אין אנימציות זמינות'); return; }
     const { anim } = item;
+    const result = await renderer.play(anim, item.prepared, { root: $('scene'), button: $('surprise') });
+    if (!result.completed) {
+      // לא הושלמה (המשתמש לא לחץ להמשך): לא נחשבת, וחוזרת לתור למקום אקראי
+      queue.requeue(item);
+      return;
+    }
     queue.logPlay(anim);
     const unlocked = progress.recordPlay(anim);
     revealAnim(anim);
     updateFooter();
-    await renderer.play(anim, item.prepared);
     await celebrate(unlocked);
   } catch (err) {
     console.error('הפעלת האנימציה נכשלה', err);

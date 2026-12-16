@@ -82,6 +82,12 @@ export class AnimationQueue {
     });
   }
 
+  // אנימציה שלא הושלמה חוזרת לתור, במקום אקראי
+  requeue(item) {
+    const i = Math.floor(Math.random() * (this.items.length + 1));
+    this.items.splice(i, 0, item);
+  }
+
   async next() {
     if (!this.items.length) await this.fetchBatch();
     const item = this.items.shift();

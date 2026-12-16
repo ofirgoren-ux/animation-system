@@ -1,0 +1,99 @@
+# מגדיר את 9 ההפתעות מקובץ ה-XD (OBA - One Button App) כאנימציות בשלבים,
+# ומייצר מהן את js/oba-data.js (למצב הדגמה) ואת supabase/migration-003.sql.
+# הרצה: python3 tools/oba_animations.py
+import json, os
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+A = 'assets/oba/'
+def files(*keys):
+    ext = {'fly': 'gif'}
+    out = {}
+    for k in keys:
+        if k in ('doorbell','mystery','alarm','splat','best','buzz','howl','moo','water','drop'): out[k] = A + k + '.mp3'
+        else: out[k] = A + k + '.' + ext.get(k, 'svg')
+    return out
+
+SKIN = dict(dx=-0.02, dy=-0.003, w=1.164, z='front')  # תמונה שמחליפה את הכפתור
+
+OBA = [
+  dict(name='פעמון בדלת', files=files('doorbell'), stages=[
+    dict(sound='doorbell', duration='sound')]),
+  dict(name='צליל מסתורי', files=files('mystery'), stages=[
+    dict(sound='mystery', duration='sound')]),
+  dict(name='אזעקה', files=files('button_red', 'alarm'), stages=[
+    dict(button='hide', sound='alarm', transition_ms=2000, duration=3000,
+         layers=[dict(id='red', asset='button_red', enter='fade', **SKIN)])]),
+  dict(name='התזת סליים', files=files('slime', 'splat'), stages=[
+    dict(sound='splat', transition_ms=600, duration=1600,
+         layers=[dict(id='slime', asset='slime', dx=-0.127, dy=0.059, w=3.582, z='back', enter='grow')])]),
+  dict(name='אתה הכי טוב', files=files('smiley', 'stars', 'best'), stages=[
+    dict(button='hide', sound='best', transition_ms=1000, duration=4000,
+         layers=[dict(id='face', asset='smiley', enter='fade', **SKIN),
+                 dict(id='txt', text='YOU ARE THE BEST', dy=0.78, w=1.6, size=0.13, color='#9AA0B4', z='front')]),
+    dict(button='hide', transition_ms=300, duration=1300,
+         layers=[dict(id='face', asset='smiley', **SKIN),
+                 dict(id='stars', asset='stars', dx=-0.003, dy=-0.092, w=2.689, z='back', enter='pop'),
+                 dict(id='txt', text='YOU ARE THE BEST', dy=1.24, w=1.6, size=0.13, color='#9AA0B4', z='front')])]),
+  dict(name='זבוב', files=files('fly', 'buzz'), wait_timeout_ms=20000, stages=[
+    dict(sound='buzz', transition_ms=0, duration=0,
+         layers=[dict(id='fly', asset='fly', dx=0.099, dy=0, w=0.671, rot=178, z='back', enter='none')]),
+    dict(transition_ms=300, duration=600, layers=[dict(id='fly', asset='fly', dx=-0.454, dy=1.461, w=0.671, rot=0, z='front')]),
+    dict(transition_ms=400, duration=800, layers=[dict(id='fly', asset='fly', dx=0.947, dy=0.447, w=0.671, rot=-169, z='front')]),
+    dict(transition_ms=200, duration=200, sound='buzz', sound_loop=True, advance='tap_object', tap_target='fly', tap_sound='buzz', tap_haptic=True,
+         layers=[dict(id='fly', asset='fly', dx=-0.868, dy=-2.198, w=0.671, rot=-41, z='front', loop='wander')])]),
+  dict(name='ירח וזאב', files=files('moon', 'wolf', 'howl'), wait_timeout_ms=20000, stages=[
+    dict(button='hide', transition_ms=400, duration=400,
+         layers=[dict(id='moon', asset='moon', dx=0.006, dy=0.009, w=1.562, z='front', enter='fade')]),
+    dict(button='hide', background='#000000', transition_ms=800, duration=800,
+         layers=[dict(id='moon', asset='moon', dx=0, dy=0, w=3.262, z='front')]),
+    dict(button='hide', background='#000000', sound='howl', transition_ms=600, duration=1000,
+         advance='tap_object', tap_target='moon', tap_haptic=True,
+         layers=[dict(id='moon', asset='moon', dx=0, dy=0, w=3.262, z='front'),
+                 dict(id='wolf', asset='wolf', dx=-0.003, dy=0.614, w=4.768, z='front', enter='fade')])]),
+  dict(name='פרה', files=files('cow', 'moo'), stages=[
+    dict(button='hide', sound='moo', transition_ms=600, duration=3000,
+         layers=[dict(id='cow', asset='cow', dx=-0.025, dy=0.009, w=2.427, z='front', enter='bounce')])]),
+  dict(name='מים', files=files('water1', 'water2', 'water', 'drop'), wait_timeout_ms=20000, stages=[
+    dict(button='show', sound='water', transition_ms=2000, duration=2000, advance='tap_button', tap_sound='drop',
+         layers=[dict(id='water', frames=['water1', 'water2'], frame_ms=1000, dx=0.002, dy=0.179, w=3.37, z='front', enter='fade')])]),
+]
+
+def row(i, a):
+    cfg = {'stages': a['stages']}
+    if 'wait_timeout_ms' in a: cfg['wait_timeout_ms'] = a['wait_timeout_ms']
+    return {'id': f'oba{i+1}', 'name': a['name'], 'rarity_tier': 'common', 'weight': 50, 'engine_type': 'stages',
+            'tags': ['OBA'], 'has_sound': True, 'assets': {'files': a['files']}, 'config': cfg}
+
+rows = [row(i, a) for i, a in enumerate(OBA)]
+open(os.path.join(ROOT, 'js/oba-data.js'), 'w').write(
+    '// נוצר אוטומטית מ-tools/oba_animations.py. לא לערוך ידנית.\n'
+    '// 9 ההפתעות מקובץ ה-XD, כאנימציות בשלבים.\n'
+    'export const OBA_LIST = ' + json.dumps(rows, ensure_ascii=False, indent=1) + ';\n')
+
+def q(s): return "'" + s.replace("'", "''") + "'"
+vals = ',\n'.join(f"  ({q(r['name'])}, {q(json.dumps(r['assets'], ensure_ascii=False))}::jsonb, {q(json.dumps(r['config'], ensure_ascii=False))}::jsonb)" for r in rows)
+names = ', '.join(q(r['name']) for r in rows)
+sql = f"""-- migration-003: אנימציות בשלבים (engine_type = 'stages') ו-9 ההפתעות מקובץ ה-XD
+-- מריצים ב-Supabase: SQL Editor > New query > מדביקים את כל הקובץ > Run.
+-- אפשר להריץ שוב בלי נזק.
+--
+-- ביטול (אם רוצים לחזור אחורה): מריצים את השורה הבאה. סוג המנוע 'stages' עצמו נשאר
+-- במסד הנתונים, אבל בלי אנימציות הוא לא משפיע על כלום.
+--   delete from public.animations where engine_type::text = 'stages' and 'OBA' = any(tags);
+
+alter type public.engine_type add value if not exists 'stages';
+commit;  -- ערך חדש ב-enum חייב להישמר לפני שמשתמשים בו
+
+begin;
+insert into public.animations (name, engine_type, rarity_tier, weight, tags, has_sound, assets, config)
+select v.name, 'stages'::public.engine_type, 'common', 50, array['OBA'], true, v.assets, v.config
+from (values
+{vals}
+) as v(name, assets, config)
+where not exists (select 1 from public.animations a where a.name = v.name);
+
+update public.animations set status = 'qa'        where status = 'draft' and 'OBA' = any(tags) and name in ({names});
+update public.animations set status = 'published' where status = 'qa'    and 'OBA' = any(tags) and name in ({names});
+commit;
+"""
+open(os.path.join(ROOT, 'supabase/migration-003.sql'), 'w').write(sql)
+print('ok', len(rows))

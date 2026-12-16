@@ -195,3 +195,15 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
 .an-table td:nth-child(n+4) { font-variant-numeric: tabular-nums; }
 .hbar { width: 160px; height: 8px; background: var(--input); border-radius: 99px; overflow: hidden; }
 .hbar span { display: block; height: 100%; background: #8A6BFF; border-radius: 0 4px 4px 0; }
+
+/* ---------- תצוגה מקדימה של אנימציה בשלבים ---------- */
+.preview { isolation: isolate; }
+.scene-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.scene-layer { position: absolute; pointer-events: none; opacity: 0; }
+.scene-layer img { display: block; width: 100%; height: auto; user-select: none; }
+.scene-layer img.frame-next { position: absolute; inset: 0; opacity: 0; }
+.scene-layer.tappable { pointer-events: auto; cursor: pointer; }
+.scene-text { text-align: center; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.mock-btn { position: absolute; left: 50%; top: 50%; width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%; background: var(--grad); z-index: 2; cursor: pointer; transition: opacity .3s; }
+.mock-btn.scene-hidden { opacity: 0; }
+.mock-btn.pressed { transform: scale(.95); }

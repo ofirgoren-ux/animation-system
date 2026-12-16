@@ -1,13 +1,13 @@
 import { STORAGE_BUCKET } from './config.js';
 import { getSupabase } from './supabase.js';
-import { Renderer, unlockAudio } from './renderer.js';
+import { Renderer, unlockAudio, resolveAsset } from './renderer.js';
 import { initAnalytics } from './analytics.js';
 
 const $ = (id) => document.getElementById(id);
 
 const STATUS_LABELS = { draft: 'טיוטה', qa: 'QA', published: 'באוויר', archived: 'ארכיון' };
 const TIER_LABELS = { common: 'נפוצה', rare: 'נדירה', epic: 'אפית', legendary: 'אגדית' };
-const ENGINE_LABELS = { confetti: 'קונפטי', lottie: 'Lottie', emoji: 'אימוג\'י', video: 'וידאו' };
+const ENGINE_LABELS = { confetti: 'קונפטי', lottie: 'Lottie', emoji: 'אימוג\'י', video: 'וידאו', stages: 'שלבים' };
 const FILE_ENGINES = ['lottie', 'video'];
 
 // מחזור חיים: Draft -> QA -> Published -> Archived (תואם לטריגר במסד הנתונים)
@@ -23,9 +23,15 @@ const DEFAULT_CONFIG = {
   lottie: { speed: 1 },
   emoji: { emojis: ['🎉', '✨'], count: 30, duration: 2500 },
   video: { fit: 'contain' },
+  stages: {
+    wait_timeout_ms: 20000,
+    stages: [
+      { button: 'show', sound: 'my_sound', duration: 'sound' },
+    ],
+  },
 };
 
-const MAX_FILE_MB = { lottie: 5, video: 15 };
+const MAX_FILE_MB = { lottie: 5, video: 15, stages: 2 };
 const MAX_SOUND_MB = 1;
 
 let sb;
@@ -178,12 +184,17 @@ function updateStatusUi() {
     }
   }
   $('delete-btn').hidden = isNew || !['draft', 'archived'].includes(current.status);
-  const fileEngine = FILE_ENGINES.includes(current.engine_type);
+  const stagesEngine = current.engine_type === 'stages';
+  const fileEngine = FILE_ENGINES.includes(current.engine_type) || stagesEngine;
   $('dropzone').classList.toggle('disabled', !fileEngine);
-  $('dropzone-text').textContent = current.engine_type === 'video'
-    ? 'גררו לכאן קובץ וידאו (MP4 או WebM, עד 15MB) או לחצו לבחירה'
-    : 'גררו לכאן קובץ Lottie (‎.json) או לחצו לבחירה';
-  $('file-input').accept = current.engine_type === 'video' ? 'video/mp4,video/webm' : '.json,application/json';
+  $('dropzone-text').textContent = stagesEngine
+    ? 'גררו לכאן את קבצי השלבים: תמונות (SVG, PNG, GIF) וקולות (MP3, WAV). שם הקובץ בלי הסיומת הוא המפתח שכותבים בתצורה'
+    : current.engine_type === 'video'
+      ? 'גררו לכאן קובץ וידאו (MP4 או WebM, עד 15MB) או לחצו לבחירה'
+      : 'גררו לכאן קובץ Lottie (‎.json) או לחצו לבחירה';
+  $('file-input').multiple = stagesEngine;
+  $('file-input').accept = stagesEngine ? 'image/*,audio/*,.svg,.mp3,.m4a,.wav,.ogg'
+    : current.engine_type === 'video' ? 'video/mp4,video/webm' : '.json,application/json';
 }
 
 function updateWeight() {
@@ -202,6 +213,19 @@ function updateFileInfo() {
   const el = $('f-file');
   el.innerHTML = '';
   const url = current.assets?.file;
+  if (current.engine_type === 'stages') {
+    const files = current.assets?.files || {};
+    const keys = Object.keys(files);
+    if (!keys.length) { el.textContent = 'עדיין לא הועלו קבצים לשלבים.'; return; }
+    el.append('קבצים (מפתח: קובץ): ');
+    keys.forEach((k, i) => {
+      const a = document.createElement('a');
+      a.href = resolveAsset(files[k]); a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = k;
+      el.append(i ? ', ' : '', a);
+    });
+    return;
+  }
   if (!FILE_ENGINES.includes(current.engine_type)) { el.textContent = 'למנוע הזה לא צריך קובץ.'; return; }
   if (!url) { el.textContent = 'עדיין לא הועלה קובץ.'; return; }
   const a = document.createElement('a');
@@ -318,12 +342,30 @@ $('delete-btn').addEventListener('click', async () => {
 
 // ---------- העלאת קבצים (Drag & Drop) ----------
 const dz = $('dropzone');
-dz.addEventListener('click', () => FILE_ENGINES.includes(current?.engine_type) && $('file-input').click());
+dz.addEventListener('click', () => (FILE_ENGINES.includes(current?.engine_type) || current?.engine_type === 'stages') && $('file-input').click());
 dz.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dz.click(); } });
 ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('over'); }));
-dz.addEventListener('drop', (e) => { const f = e.dataTransfer.files?.[0]; if (f) upload(f); });
-$('file-input').addEventListener('change', (e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; });
+dz.addEventListener('drop', (e) => { const fs = [...(e.dataTransfer.files || [])]; if (fs.length) uploadMany(fs); });
+$('file-input').addEventListener('change', (e) => { const fs = [...(e.target.files || [])]; if (fs.length) uploadMany(fs); e.target.value = ''; });
+
+async function uploadMany(fs) {
+  if (current?.engine_type !== 'stages') return upload(fs[0]);
+  const info = $('f-file');
+  info.textContent = 'מעלה…';
+  const files = { ...(current.assets?.files || {}) };
+  try {
+    for (const f of fs) {
+      if (f.size > MAX_FILE_MB.stages * 1024 * 1024) throw new Error(`${f.name} גדול מ-${MAX_FILE_MB.stages}MB`);
+      const key = f.name.replace(/\.[^.]+$/, '').replace(/[^\w\-]+/g, '_');
+      files[key] = await putFile(f, f.type || 'application/octet-stream');
+    }
+  } catch (err) { info.textContent = 'ההעלאה נכשלה: ' + (err.message || err); return; }
+  current.assets = { ...(current.assets || {}), files };
+  $('f-has-sound').checked = true;
+  updateFileInfo();
+  markDirty();
+}
 
 async function putFile(file, contentType) {
   const safe = file.name.replace(/[^\w.\-]+/g, '_').slice(-60);
@@ -411,7 +453,7 @@ $('preview-btn').addEventListener('click', async () => {
   btn.disabled = true;
   $('preview').innerHTML = '';
   try {
-    await previewRenderer.play({ ...row, assets: current.assets });
+    await previewRenderer.play({ ...row, assets: current.assets }); // מנוע השלבים יוצר בתצוגה כפתור דמה
   } catch (err) {
     $('preview').innerHTML = '';
     const p = document.createElement('span');

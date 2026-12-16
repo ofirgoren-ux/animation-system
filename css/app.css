@@ -108,7 +108,7 @@ input:focus, select:focus { border-color: var(--accent); }
 
 /* כפתור ההפתעה */
 .surprise-btn {
-  width: min(64vw, 240px); aspect-ratio: 1; border: none; border-radius: 50%;
+  width: min(40.5vw, 180px); aspect-ratio: 1; border: none; border-radius: 50%;
   background: var(--grad); color: var(--text); font: inherit;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   cursor: pointer;
@@ -213,3 +213,22 @@ input:focus, select:focus { border-color: var(--accent); }
 .fx-lottie { display: flex; align-items: center; justify-content: center; }
 .fx-emoji span { position: absolute; top: 0; will-change: transform; }
 .fx-video { background: transparent; }
+
+/* ---------- אנימציות בשלבים ---------- */
+/* הכפתור באמצע: שכבות z=1 מאחוריו, z=3 לפניו, והרקע במסך מלא מתחת לכל התוכן */
+.surprise-btn { position: relative; z-index: 2; }
+.surprise-btn.pressed { animation: press .16s ease-out; }
+@keyframes press { 40% { transform: translateY(6px) scale(.97); box-shadow: 0 4px 0 var(--shadow), 0 10px 24px rgba(59, 158, 255, .25); } }
+.surprise-btn.in-scene:disabled { filter: none; cursor: pointer; }
+.surprise-btn.scene-hidden { opacity: 0; transition: opacity .3s ease; }
+.surprise-btn.scene-hidden .surprise-label, .surprise-btn.scene-hidden .surprise-icon { visibility: hidden; }
+
+.scene-root { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.scene-bg { position: absolute; inset: 0; z-index: -1; background: transparent; pointer-events: none; }
+.scene-layer { position: absolute; pointer-events: none; will-change: transform, opacity; opacity: 0; }
+.scene-layer img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+.scene-layer img.frame-next { position: absolute; inset: 0; opacity: 0; }
+.scene-layer.tappable { pointer-events: auto; cursor: pointer; }
+.scene-text { text-align: center; color: var(--muted); font-weight: 600; letter-spacing: .5px; white-space: nowrap; }
+.mock-btn { position: absolute; left: 50%; top: 50%; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; background: var(--grad); z-index: 2; transition: opacity .3s; cursor: pointer; }
+.mock-btn.scene-hidden { opacity: 0; }

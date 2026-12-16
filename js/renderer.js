@@ -22,7 +22,15 @@ function loadScript(src) {
   return scriptCache.get(src);
 }
 
+import { createStagesEngine } from './stages.js';
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// כתובת יחסית (למשל assets/oba/fly.gif) נפתרת ביחס לשורש האתר, גם מתוך ממשק הניהול
+export function resolveAsset(url) {
+  if (!url || /^(https?:|data:|blob:|\/)/.test(url)) return url;
+  return new URL('../' + url, import.meta.url).href;
+}
 
 // ---------- מנועים ----------
 const engines = {
@@ -54,7 +62,7 @@ const engines = {
 
   lottie: {
     async prepare(anim) {
-      const url = anim.assets?.file;
+      const url = resolveAsset(anim.assets?.file);
       if (!url) throw new Error('לאנימציה אין קובץ Lottie');
       const [, res] = await Promise.all([loadScript(LIBS.lottie), fetch(url)]);
       if (!res.ok) throw new Error('הורדת קובץ Lottie נכשלה');
@@ -124,7 +132,7 @@ const engines = {
   // וידאו (MP4/WebM): הקול נמצא בתוך הקובץ עצמו
   video: {
     async prepare(anim) {
-      const url = anim.assets?.file;
+      const url = resolveAsset(anim.assets?.file);
       if (!url) throw new Error('לאנימציה אין קובץ וידאו');
       const res = await fetch(url);
       if (!res.ok) throw new Error('הורדת הווידאו נכשלה');
@@ -157,7 +165,6 @@ const engines = {
   },
 };
 
-export const ENGINE_TYPES = Object.keys(engines);
 
 // ---------- קול ----------
 // קול נפרד מנוגן דרך Web Audio: נטען ומפוענח מראש, ומתחיל באותו רגע עם האנימציה.
@@ -195,17 +202,25 @@ async function prepareSound(url) {
   return new Promise((resolve, reject) => c.decodeAudioData(buf, resolve, reject));
 }
 
-function playSound(buffer, volume = 1) {
+function playSound(buffer, volume = 1, loop = false) {
   const c = ctx();
   if (!c || !buffer || muted) return null;
   const src = c.createBufferSource();
   const gain = c.createGain();
   gain.gain.value = Math.max(0, Math.min(1, Number(volume) || 1));
   src.buffer = buffer;
+  src.loop = loop;
   src.connect(gain).connect(c.destination);
   src.start();
   return src;
 }
+
+// מנוע השלבים מקבל את כלי הקול והקבצים מכאן
+engines.stages = createStagesEngine({
+  resolve: resolveAsset,
+  prepareSound: (url) => prepareSound(url),
+  playBuffer: (buffer, { loop = false, volume = 1 } = {}) => playSound(buffer, volume, loop),
+});
 
 export class Renderer {
   constructor(stage) {
@@ -216,14 +231,15 @@ export class Renderer {
   prepare(anim) {
     const engine = engines[anim.engine_type];
     if (!engine) return Promise.reject(new Error('מנוע לא מוכר: ' + anim.engine_type));
-    const soundUrl = anim.assets?.sound;
+    const soundUrl = resolveAsset(anim.assets?.sound);
     return Promise.all([
       engine.prepare(anim),
       soundUrl ? prepareSound(soundUrl).catch(() => null) : null,
     ]).then(([data, sound]) => ({ data, sound }));
   }
 
-  async play(anim, prepared) {
+  // env (רק למנוע השלבים): { root, button }. מחזיר { completed } — false כשאנימציה לא הושלמה
+  async play(anim, prepared, env) {
     const engine = engines[anim.engine_type];
     const { data, sound } = await (prepared || this.prepare(anim));
     this.stopSound();
@@ -231,9 +247,10 @@ export class Renderer {
     this.currentSound = playSound(sound, anim.config?.volume ?? 1);
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && anim.engine_type === 'confetti') {
       await wait(sound ? sound.duration * 1000 : 300);
-      return;
+      return { completed: true };
     }
-    await engine.play(anim, data, this.stage);
+    const result = await engine.play(anim, data, this.stage, env);
+    return { completed: result?.completed !== false };
   }
 
   stopSound() {
@@ -241,3 +258,5 @@ export class Renderer {
     this.currentSound = null;
   }
 }
+
+export const ENGINE_TYPES = Object.keys(engines);
