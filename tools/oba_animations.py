@@ -106,3 +106,19 @@ commit;
 """
 open(os.path.join(ROOT, 'supabase/migration-003.sql'), 'w').write(sql)
 print('ok', len(rows))
+
+# migration-004: מעדכן במסד הנתונים את ההגדרות של 9 ההפתעות לגרסה הנוכחית שבקובץ הזה.
+# (migration-003 רק מוסיף אותן, ולא משנה הפתעות שכבר קיימות)
+upd = '\n'.join(
+    f"update public.animations set config = {q(json.dumps(r['config'], ensure_ascii=False))}::jsonb,\n"
+    f"  assets = {q(json.dumps(r['assets'], ensure_ascii=False))}::jsonb\n"
+    f"  where name = {q(r['name'])} and 'OBA' = any(tags);"
+    for r in rows)
+open(os.path.join(ROOT, 'supabase/migration-004.sql'), 'w').write(f"""-- migration-004: עדכון ההגדרות של 9 ההפתעות מ-OBA לגרסה האחרונה
+-- (זבוב שנוחת ומחכה ועף אחרי הלחיצה, מים שמתמלאים בתוך הכפתור, ירח שחוזר לכפתור, וגודל הכפתור האדום והסמיילי)
+-- מריצים ב-Supabase: SQL Editor > New query > מדביקים את כל הקובץ > Run. אפשר להריץ שוב בלי נזק.
+-- הקובץ משנה רק את 9 ההפתעות עם התגית OBA, ולא נוגע בשום דבר אחר.
+begin;
+{upd}
+commit;
+""")
