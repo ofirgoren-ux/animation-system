@@ -207,3 +207,8 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
 .mock-btn { position: absolute; left: 50%; top: 50%; width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%; background: var(--grad); z-index: 2; cursor: pointer; transition: opacity .3s; }
 .mock-btn.scene-hidden { opacity: 0; }
 .mock-btn.pressed { transform: scale(.95); }
+
+.scene-layer.clip-button { border-radius: 50%; overflow: hidden; -webkit-mask-image: -webkit-radial-gradient(white, black); mask-image: radial-gradient(white, black); }
+.clip-inner { position: absolute; }
+.clip-inner img { display: block; width: 100%; height: auto; }
+.clip-inner img.frame-next { position: absolute; left: 0; top: 0; opacity: 0; }

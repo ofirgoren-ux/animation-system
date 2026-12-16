@@ -205,7 +205,9 @@ class Scene {
     for (const spec of st.layers || []) {
       const id = spec.id || spec.asset || spec.text;
       next.add(id);
-      const target = { dx: spec.dx ?? 0, dy: spec.dy ?? 0, w: spec.w ?? 1, rot: spec.rot ?? 0, opacity: spec.opacity ?? 1 };
+      const target = spec.clip === 'button'
+        ? { dx: 0, dy: 0, w: 1, rot: 0, opacity: spec.opacity ?? 1 }
+        : { dx: spec.dx ?? 0, dy: spec.dy ?? 0, w: spec.w ?? 1, rot: spec.rot ?? 0, opacity: spec.opacity ?? 1 };
       let layer = this.layers.get(id);
       if (!layer) {
         layer = this.createLayer(id, spec, D);
@@ -237,6 +239,20 @@ class Scene {
       el.style.fontSize = (spec.size ?? 0.13) * D + 'px';
       if (spec.color) el.style.color = spec.color;
     } else {
+      let holder = el;
+      if (spec.clip === 'button') {
+        // שכבה שנחתכת לעיגול של הכפתור (למשל מים בתוך הכפתור).
+        // משתמשים בעיגול עם overflow:hidden, כי clip-path לא חותך היטב באייפון
+        el.classList.add('clip-button');
+        el.style.width = el.style.height = D + 'px';
+        const W = (spec.w ?? 1) * D;
+        holder = document.createElement('div');
+        holder.className = 'clip-inner';
+        holder.style.width = W + 'px';
+        holder.style.left = D / 2 + (spec.dx ?? 0) * D - W / 2 + 'px';
+        holder.dataset.dy = (spec.dy ?? 0) * D;
+        el.appendChild(holder);
+      }
       const keys = spec.frames || [spec.asset];
       keys.forEach((k, i) => {
         const im = this.data.images[k];
@@ -246,11 +262,18 @@ class Scene {
         img.alt = '';
         img.draggable = false;
         if (i > 0) img.classList.add('frame-next');
-        el.appendChild(img);
+        holder.appendChild(img);
       });
+      if (holder !== el) {
+        // ממקמים את התמונה כך שהמרכז שלה יהיה במקום שהוגדר ביחס לכפתור
+        const ratio = this.data.images[keys[0]]?.ratio || 1;
+        const W = (spec.w ?? 1) * D;
+        holder.style.top = D / 2 + Number(holder.dataset.dy) - (W * ratio) / 2 + 'px';
+      }
       if (spec.frames?.length > 1) this.swapFrames(el, spec.frame_ms || 1000);
     }
     this.root.appendChild(el);
+    if (spec.clip === 'button') return { el, w0: 1, clip: true, state: { dx: 0, dy: 0, w: 1, rot: 0, opacity: 0 }, anim: null };
     return { el, w0, state: { dx: 0, dy: 0, w: w0, rot: 0, opacity: 0 }, anim: null };
   }
 
@@ -270,16 +293,10 @@ class Scene {
       easing = 'linear';
       frames = [0, 1.18, 0.9, 1.06, 0.97, 1].map((s, i, a) => ({ transform: this.transform(target, D, layer.w0, s || 0.01), opacity: i ? target.opacity : 0, offset: i / (a.length - 1) }));
     } else if (kind === 'rise') {
-      // מילוי מלמטה: השכבה נחתכת לעיגול של הכפתור, והתמונה עולה מתחתיו
-      const W = layer.el.offsetWidth || target.w * D;
-      const H = layer.el.offsetHeight || W;
-      const bx = W / 2 - target.dx * D;
-      const by = H / 2 - target.dy * D;
-      layer.el.style.clipPath = `circle(${D / 2}px at ${bx}px ${by}px)`;
+      // מילוי מלמטה: התמונה עולה מתחתית העיגול של הכפתור (דורש clip: "button")
       const from = (spec.rise_from ?? 0.8) * D;
-      for (const img of layer.el.querySelectorAll('img')) {
-        img.animate([{ transform: `translateY(${from}px)` }, { transform: 'translateY(0)' }], { duration: Math.max(t, 1), easing: 'ease-out', fill: 'forwards' });
-      }
+      const inner = layer.el.querySelector('.clip-inner') || layer.el;
+      inner.animate([{ transform: `translateY(${from}px)` }, { transform: 'translateY(0)' }], { duration: Math.max(t, 1), easing: 'ease-out', fill: 'forwards' });
       frames = [to, to];
     } else frames = [{ transform: to.transform, opacity: 0 }, to];
     layer.anim = layer.el.animate(frames, { duration: Math.max(t, 1), easing, fill: 'forwards' });

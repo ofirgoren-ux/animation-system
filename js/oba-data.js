@@ -501,6 +501,7 @@ export const OBA_LIST = [
        "dy": 0.179,
        "w": 3.37,
        "z": "front",
+       "clip": "button",
        "enter": "rise"
       }
      ]

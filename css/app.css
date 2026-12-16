@@ -238,3 +238,9 @@ input:focus, select:focus { border-color: var(--accent); }
 .scene-text { text-align: center; color: #707070; font-weight: 600; letter-spacing: .5px; white-space: nowrap; }
 .mock-btn { position: absolute; left: 50%; top: 50%; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; background: var(--grad); z-index: 2; transition: opacity .3s; cursor: pointer; }
 .mock-btn.scene-hidden { opacity: 0; }
+
+/* שכבה בתוך עיגול הכפתור. ה-mask מכריח את Safari לחתוך גם שכבות מונפשות */
+.scene-layer.clip-button { border-radius: 50%; overflow: hidden; -webkit-mask-image: -webkit-radial-gradient(white, black); mask-image: radial-gradient(white, black); }
+.clip-inner { position: absolute; }
+.clip-inner img { display: block; width: 100%; height: auto; }
+.clip-inner img.frame-next { position: absolute; left: 0; top: 0; opacity: 0; }

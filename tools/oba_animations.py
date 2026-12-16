@@ -63,7 +63,7 @@ OBA = [
          layers=[dict(id='cow', asset='cow', dx=-0.025, dy=0.009, w=2.427, z='front', enter='bounce')])]),
   dict(name='מים', files=files('water1', 'water2', 'water', 'drop'), wait_timeout_ms=20000, stages=[
     dict(button='show', sound='water', transition_ms=2000, duration=2000, advance='tap_button', tap_sound='drop',
-         layers=[dict(id='water', frames=['water1', 'water2'], frame_ms=1000, dx=0.002, dy=0.179, w=3.37, z='front', enter='rise')])]),
+         layers=[dict(id='water', frames=['water1', 'water2'], frame_ms=1000, dx=0.002, dy=0.179, w=3.37, z='front', clip='button', enter='rise')])]),
 ]
 
 def row(i, a):
