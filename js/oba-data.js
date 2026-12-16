@@ -79,7 +79,7 @@ export const OBA_LIST = [
        "enter": "fade",
        "dx": -0.02,
        "dy": -0.003,
-       "w": 1.164,
+       "w": 1.6295999999999997,
        "z": "front"
       }
      ]
@@ -155,7 +155,7 @@ export const OBA_LIST = [
        "enter": "fade",
        "dx": -0.02,
        "dy": -0.003,
-       "w": 1.164,
+       "w": 1.6295999999999997,
        "z": "front"
       },
       {
@@ -179,7 +179,7 @@ export const OBA_LIST = [
        "asset": "smiley",
        "dx": -0.02,
        "dy": -0.003,
-       "w": 1.164,
+       "w": 1.6295999999999997,
        "z": "front"
       },
       {

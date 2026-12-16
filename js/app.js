@@ -72,6 +72,7 @@ async function fillQueue() {
 function setReady(ready, text = 'לחצו להפתעה') {
   $('surprise').disabled = !ready;
   $('surprise').querySelector('.surprise-label').textContent = text;
+  $('surprise').setAttribute('aria-label', text || 'הפתעה');
 }
 
 function updateFooter() {
@@ -100,7 +101,7 @@ $('surprise').addEventListener('click', async () => {
   unlockAudio(); // חייב לקרות בתוך הלחיצה עצמה
   pressFeedback($('surprise')); // חיווי ויזואלי ורטט ברגע הלחיצה
   busy = true;
-  setReady(false, '…');
+  setReady(false, '');
   $('reveal').classList.remove('show');
   $('reveal').innerHTML = '';
   try {

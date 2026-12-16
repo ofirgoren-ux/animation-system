@@ -12,7 +12,7 @@ def files(*keys):
         else: out[k] = A + k + '.' + ext.get(k, 'svg')
     return out
 
-SKIN = dict(dx=-0.02, dy=-0.003, w=1.164, z='front')  # תמונה שמחליפה את הכפתור
+SKIN = dict(dx=-0.02, dy=-0.003, w=1.164 * 1.4, z='front')  # תמונה שמחליפה את הכפתור
 
 OBA = [
   dict(name='פעמון בדלת', files=files('doorbell'), stages=[
