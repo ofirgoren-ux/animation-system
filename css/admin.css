@@ -211,4 +211,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
 .scene-layer.clip-button { border-radius: 50%; overflow: hidden; -webkit-mask-image: -webkit-radial-gradient(white, black); mask-image: radial-gradient(white, black); }
 .clip-inner { position: absolute; }
 .clip-inner img { display: block; width: 100%; height: auto; }
-.clip-inner img.frame-next { position: absolute; left: 0; top: 0; opacity: 0; }
+.clip-inner img.part-next { position: absolute; left: 0; top: 0; }
+
+.preview-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.preview-card .preview-actions .btn { align-self: auto; }

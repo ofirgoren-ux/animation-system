@@ -21,6 +21,7 @@ let profile = null;
 let progress = null;
 let queue = null;
 let busy = false;
+let testAnim = null; // מצב בדיקה: ?test=<שם או מזהה> מפעיל רק את האנימציה הזו, בלי לספור
 
 function show(viewId) {
   for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== viewId;
@@ -52,10 +53,28 @@ async function boot() {
   updateMute();
   updateFooter();
   show('home-view');
+  const testKey = new URLSearchParams(location.search).get('test');
+  if (testKey) {
+    testAnim = await loadTestAnim(testKey);
+    $('mode').hidden = false;
+    $('mode').textContent = testAnim ? 'בדיקה: ' + testAnim.name : 'לא נמצאה אנימציה לבדיקה';
+  }
   await fillQueue();
 
   // סנכרון כשהאפליקציה עוברת לרקע
   document.addEventListener('visibilitychange', () => { if (document.hidden) queue.sync(); });
+}
+
+// מצב בדיקה: טוען אנימציה אחת לפי שם או מזהה
+async function loadTestAnim(key) {
+  if (sb) {
+    const isId = /^[0-9a-f-]{36}$/i.test(key);
+    const { data } = await sb.from('animations').select('*').eq(isId ? 'id' : 'name', key).limit(1);
+    return data?.[0] || null;
+  }
+  const { DEMO_LIST } = await import('./demo-data.js');
+  const { OBA_LIST } = await import('./oba-data.js');
+  return [...DEMO_LIST, ...OBA_LIST].find((a) => a.id === key || a.name === key) || null;
 }
 
 async function fillQueue() {
@@ -105,10 +124,11 @@ $('surprise').addEventListener('click', async () => {
   $('reveal').classList.remove('show');
   $('reveal').innerHTML = '';
   try {
-    const item = await queue.next();
+    const item = testAnim ? { anim: testAnim, prepared: renderer.prepare(testAnim) } : await queue.next();
     if (!item) { setReady(false, 'אין אנימציות זמינות'); return; }
     const { anim } = item;
     const result = await renderer.play(anim, item.prepared, { root: $('scene'), button: $('surprise') });
+    if (testAnim) { revealAnim(anim); return; } // בבדיקה לא סופרים ולא רושמים
     if (!result.completed) {
       // לא הושלמה (המשתמש לא לחץ להמשך): לא נחשבת, וחוזרת לתור למקום אקראי
       queue.requeue(item);

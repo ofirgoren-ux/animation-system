@@ -243,4 +243,4 @@ input:focus, select:focus { border-color: var(--accent); }
 .scene-layer.clip-button { border-radius: 50%; overflow: hidden; -webkit-mask-image: -webkit-radial-gradient(white, black); mask-image: radial-gradient(white, black); }
 .clip-inner { position: absolute; }
 .clip-inner img { display: block; width: 100%; height: auto; }
-.clip-inner img.frame-next { position: absolute; left: 0; top: 0; opacity: 0; }
+.clip-inner img.part-next { position: absolute; left: 0; top: 0; }

@@ -276,7 +276,7 @@ class Scene {
         img.src = im.src;
         img.alt = '';
         img.draggable = false;
-        if (i > 0) img.classList.add('frame-next');
+        if (i > 0) img.classList.add(holder === el ? 'frame-next' : 'part-next');
         holder.appendChild(img);
       });
       if (holder !== el) {
@@ -284,8 +284,19 @@ class Scene {
         const ratio = this.data.images[keys[0]]?.ratio || 1;
         const W = (spec.w ?? 1) * D;
         holder.style.top = D / 2 + Number(holder.dataset.dy) - (W * ratio) / 2 + 'px';
+        // תנועת גלים: בתוך הכפתור כל התמונות מוצגות יחד כשכבות, וכל שכבה גולשת לכיוון אחר
+        // (כמו ב-XD: שכבת המים הכהה זזה ימינה והבהירה שמאלה, בלולאה רציפה של רוחב כפתור אחד)
+        if (spec.sway !== false) {
+          holder.querySelectorAll('img').forEach((img, i) => {
+            const dir = i % 2 === 0 ? 1 : -1;
+            img.animate(
+              [{ transform: 'translateX(0)' }, { transform: `translateX(${dir * D}px)` }],
+              { duration: spec.sway_ms || 2400, iterations: Infinity, easing: 'linear' },
+            );
+          });
+        }
       }
-      if (spec.frames?.length > 1) this.swapFrames(el, spec.frame_ms || 1000);
+      if (spec.frames?.length > 1 && holder === el) this.swapFrames(el, spec.frame_ms || 1000);
     }
     this.root.appendChild(el);
     if (spec.clip === 'button') return { el, w0: 1, clip: true, state: { dx: 0, dy: 0, w: 1, rot: 0, opacity: 0 }, anim: null };

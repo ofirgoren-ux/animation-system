@@ -164,6 +164,9 @@ function openEditor(a, fresh = false) {
   updateSoundInfo();
   updateStatusUi();
   clearPreview();
+  // קישור שמפעיל רק את האנימציה הזו באפליקציה, בכל לחיצה, בלי לספור (אפשר לשלוח לטלפון)
+  $('test-link').hidden = fresh;
+  $('test-link').href = '../?test=' + encodeURIComponent(a.id);
   renderList();
 }
 
