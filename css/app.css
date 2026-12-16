@@ -244,3 +244,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .clip-inner { position: absolute; }
 .clip-inner img { display: block; width: 100%; height: auto; }
 .clip-inner img.part-next { position: absolute; left: 0; top: 0; }
+
+/* השם והנדירות: מופיעים מעל שכבות האנימציה, ונעלמים בעמעום בסוף */
+.reveal { position: relative; z-index: 4; transition: opacity .35s ease; }
+.reveal.hide { opacity: 0; }

@@ -238,8 +238,9 @@ class Scene {
     const hh = hw;
     const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
     // שוליים: 16 פיקסלים מהצדדים, ומרווח גדול יותר למעלה ולמטה (כותרת, סרגל הדפדפן)
-    target.dx = clamp(target.dx, (16 + hw - cx) / D, (r.width - 16 - hw - cx) / D);
-    target.dy = clamp(target.dy, (80 + hh - cy) / D, (r.height - 80 - hh - cy) / D);
+    // אובייקט גדול מהמסך (למשל הירח) כבר מכסה אותו, ולכן לא מזיזים אותו
+    if (2 * hw <= r.width - 32) target.dx = clamp(target.dx, (16 + hw - cx) / D, (r.width - 16 - hw - cx) / D);
+    if (2 * hh <= r.height - 160) target.dy = clamp(target.dy, (80 + hh - cy) / D, (r.height - 80 - hh - cy) / D);
   }
 
   createLayer(id, spec, D) {
@@ -299,25 +300,30 @@ class Scene {
       if (spec.frames?.length > 1 && holder === el) this.swapFrames(el, spec.frame_ms || 1000);
     }
     this.root.appendChild(el);
-    if (spec.clip === 'button') return { el, w0: 1, clip: true, state: { dx: 0, dy: 0, w: 1, rot: 0, opacity: 0 }, anim: null };
-    return { el, w0, state: { dx: 0, dy: 0, w: w0, rot: 0, opacity: 0 }, anim: null };
+    const ratio = spec.text ? null : (this.data.images[(spec.frames || [spec.asset])[0]]?.ratio || 1);
+    const box = (w) => ({ hw: (w * D) / 2, hh: ratio ? (w * D * ratio) / 2 : (el.offsetHeight || 0) / 2 });
+    if (spec.clip === 'button') return { el, w0: 1, hw: D / 2, hh: D / 2, clip: true, state: { dx: 0, dy: 0, w: 1, rot: 0, opacity: 0 }, anim: null };
+    // נקודת הסיבוב וההגדלה היא מרכז השכבה
+    el.style.transformOrigin = 'center center';
+    return { el, w0, ...box(w0), state: { dx: 0, dy: 0, w: w0, rot: 0, opacity: 0 }, anim: null };
   }
 
-  transform(s, D, w0, extraScale = 1) {
-    return `translate(-50%, -50%) translate(${s.dx * D}px, ${s.dy * D}px) rotate(${s.rot}deg) scale(${(s.w / w0) * extraScale})`;
+  // הכל בפיקסלים (בלי אחוזים): Safari מזיז שכבות הצידה כשמערבבים אחוזים עם מטריצה באנימציה
+  transform(s, D, layer, extraScale = 1) {
+    return `translate(${-layer.hw + s.dx * D}px, ${-layer.hh + s.dy * D}px) rotate(${s.rot}deg) scale(${(s.w / layer.w0) * extraScale})`;
   }
 
   enter(layer, spec, target, t, D) {
     const kind = spec.enter || 'fade';
-    const to = { transform: this.transform(target, D, layer.w0), opacity: target.opacity };
+    const to = { transform: this.transform(target, D, layer), opacity: target.opacity };
     let frames;
     let easing = spec.easing || 'ease-out';
     if (kind === 'none' || t === 0) frames = [to, to];
-    else if (kind === 'grow') frames = [{ transform: this.transform(target, D, layer.w0, 0.15), opacity: 0 }, to];
-    else if (kind === 'pop') frames = [{ transform: this.transform(target, D, layer.w0, 0.3), opacity: 0 }, { transform: this.transform(target, D, layer.w0, 1.08), opacity: target.opacity, offset: 0.7 }, to];
+    else if (kind === 'grow') frames = [{ transform: this.transform(target, D, layer, 0.15), opacity: 0 }, to];
+    else if (kind === 'pop') frames = [{ transform: this.transform(target, D, layer, 0.3), opacity: 0 }, { transform: this.transform(target, D, layer, 1.08), opacity: target.opacity, offset: 0.7 }, to];
     else if (kind === 'bounce') {
       easing = 'linear';
-      frames = [0, 1.18, 0.9, 1.06, 0.97, 1].map((s, i, a) => ({ transform: this.transform(target, D, layer.w0, s || 0.01), opacity: i ? target.opacity : 0, offset: i / (a.length - 1) }));
+      frames = [0, 1.18, 0.9, 1.06, 0.97, 1].map((s, i, a) => ({ transform: this.transform(target, D, layer, s || 0.01), opacity: i ? target.opacity : 0, offset: i / (a.length - 1) }));
     } else if (kind === 'rise') {
       // מילוי מלמטה: התמונה עולה מתחתית העיגול של הכפתור (דורש clip: "button")
       const from = (spec.rise_from ?? 0.8) * D;
@@ -333,7 +339,7 @@ class Scene {
     if (layer.wandering) { layer.wandering = false; layer.wanderAnim?.cancel(); }
     const from = { transform: getComputedStyle(layer.el).transform, opacity: getComputedStyle(layer.el).opacity };
     layer.anim?.cancel();
-    layer.anim = layer.el.animate([from, { transform: this.transform(target, D, layer.w0), opacity: target.opacity }],
+    layer.anim = layer.el.animate([from, { transform: this.transform(target, D, layer), opacity: target.opacity }],
       { duration: Math.max(t, 1), easing, fill: 'forwards' });
     layer.state = { ...target };
   }
@@ -362,7 +368,7 @@ class Scene {
         const dist = Math.hypot(nx - from.dx, ny - from.dy) * D;
         const ms = Math.max(350, Math.min(1100, dist * 2.2));
         layer.wanderAnim = layer.el.animate(
-          [{ transform: getComputedStyle(layer.el).transform }, { transform: this.transform(to, D, layer.w0) }],
+          [{ transform: getComputedStyle(layer.el).transform }, { transform: this.transform(to, D, layer) }],
           { duration: ms, easing: 'ease-in-out', fill: 'forwards' });
         layer.state = to;
         await layer.wanderAnim.finished.catch(() => {});

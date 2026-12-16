@@ -105,9 +105,15 @@ function updateMute() {
   $('mute-btn').setAttribute('aria-label', isMuted() ? 'הפעלת קול' : 'השתקה');
 }
 
-function revealAnim(anim) {
+function hideReveal() {
   const reveal = $('reveal');
   reveal.classList.remove('show');
+  reveal.classList.add('hide');
+}
+
+function revealAnim(anim) {
+  const reveal = $('reveal');
+  reveal.classList.remove('show', 'hide');
   const tier = anim.rarity_tier || 'common';
   reveal.innerHTML = `<strong>${esc(anim.name)}</strong>
     <span class="tier tier-${tier}">${TIER_LABELS[tier] || tier}</span>${anim.has_sound ? ' <span class="sound-mark" title="כוללת קול">🔊</span>' : ''}`;
@@ -127,8 +133,16 @@ $('surprise').addEventListener('click', async () => {
     const item = testAnim ? { anim: testAnim, prepared: renderer.prepare(testAnim) } : await queue.next();
     if (!item) { setReady(false, 'אין אנימציות זמינות'); return; }
     const { anim } = item;
-    const result = await renderer.play(anim, item.prepared, { root: $('scene'), button: $('surprise') });
-    if (testAnim) { revealAnim(anim); return; } // בבדיקה לא סופרים ולא רושמים
+    // השם והנדירות מופיעים 2 שניות אחרי שהאנימציה מתחילה, ונעלמים כשהיא נגמרת
+    const revealTimer = setTimeout(() => revealAnim(anim), 2000);
+    let result;
+    try {
+      result = await renderer.play(anim, item.prepared, { root: $('scene'), button: $('surprise') });
+    } finally {
+      clearTimeout(revealTimer);
+      hideReveal();
+    }
+    if (testAnim) return; // בבדיקה לא סופרים ולא רושמים
     if (!result.completed) {
       // לא הושלמה (המשתמש לא לחץ להמשך): לא נחשבת, וחוזרת לתור למקום אקראי
       queue.requeue(item);
@@ -136,7 +150,6 @@ $('surprise').addEventListener('click', async () => {
     }
     queue.logPlay(anim);
     const unlocked = progress.recordPlay(anim);
-    revealAnim(anim);
     updateFooter();
     await celebrate(unlocked);
   } catch (err) {
