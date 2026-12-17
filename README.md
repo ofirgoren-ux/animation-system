@@ -129,3 +129,10 @@ git push -u origin main
 1. קודם מעלים את הקוד (GitHub Pages).
 2. אחר כך מריצים ב-Supabase את `supabase/migration-003.sql` (SQL Editor > New query > Run). הסדר חשוב: גרסה ישנה של האפליקציה לא מכירה את המנוע החדש.
 3. ביטול: שורת ה-delete שבראש הקובץ מוחקת את 9 ההפתעות.
+
+## עדכון: מים ב-Lottie
+
+- **"מים Lottie":** המים נבנו ב-Lottie Creator מצורות הגלים המקוריות של קובץ ה-XD, על תבנית הכפתור. לחיצה על הכפתור מפעילה, המים עולים, הגלים נעים עד שלוחצים על המים, ואז המים מתנקזים והכפתור חוזר בדיוק כמו שהיה.
+- **ניגון חלקים מתוך קובץ Lottie:** שכבת Lottie יכולה לנגן חלק (`lottie_segment`), לחזור על חלק בלולאה (`lottie_loop_segment`), ולצאת מהלולאה בלי קפיצה (`lottie_outro`). הפירוט בראש `js/stages.js`.
+- `tools/lottie_water.py` מכין את `assets/lottie/water.json` מהייצוא של Creator (`tools/water_creator_export.json`).
+- במסד הנתונים: מריצים את `supabase/migration-006.sql`.

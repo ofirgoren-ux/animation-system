@@ -15,11 +15,18 @@
 //                  "frames": ["water1", "water2"], "frame_ms": 1000,  // החלפת תמונות בלולאה
 //                  "loop": "wander",                                  // תנועה חופשית על המסך
 //                  "lottie": "alarm", "lottie_loop": false,           // שכבת Lottie (קובץ ‎.json)
+//                  "lottie_segment": [0, 60],                         // לנגן רק חלק מהקובץ (מספרי פריימים)
+//                  "lottie_loop_segment": [60, 120],                  // ואחריו לחזור על החלק הזה בלולאה
+//                  "lottie_outro": { "loop": [60, 120], "every": 10, "first": 120, "stride": 16, "len": 15 },
+//                      // יציאה מהלולאה בלי קפיצה: בקובץ יש כמה עותקים של סוף האנימציה, כל אחד ממשיך מנקודה
+//                      // אחרת בלולאה (כל every פריימים). הלולאה ממשיכה עד הנקודה הקרובה, ומשם עוברים לעותק
+//                      // המתאים, שמתחיל בפריים first + stride * j ואורכו len פריימים.
+//                      // שכבת Lottie עם אותו id בשלב הבא נשארת על המסך, ורק החלק שמתנגן משתנה
 //                  "text": "...", "size": 0.13, "color": "#707070" }],
 //     "transition_ms": 400,            // משך המעבר מהשלב הקודם
 //     "sound": "buzz", "sound_loop": false,
 //     "duration": 1000 | "sound" | "lottie",  // כמה זמן השלב רץ. בזמן הזה אין לחיצות
-//                                      // "lottie": האורך של שכבת ה-Lottie הראשונה בשלב
+//                                      // "lottie": עד שהחלק שמתנגן בשכבת ה-Lottie הראשונה בשלב נגמר
 //     "advance": "auto" | "tap_button" | "tap_object",
 //     "tap_target": "fly",             // ל-tap_object: מזהה השכבה שצריך ללחוץ עליה
 //     "tap_sound": "drop",             // צליל ברגע הלחיצה שמעבירה שלב
@@ -161,7 +168,9 @@ class Scene {
       if (dur === 'sound') dur = (this.data.sounds[st.sound]?.duration || 1) * 1000;
       if (dur === 'lottie') {
         const l = (st.layers || []).find((x) => x.lottie);
-        dur = this.data.lotties[l?.lottie]?.ms || 1000;
+        const layer = this.layers.get(l?.id || l?.lottie);
+        if (layer?.lottieDone) { await Promise.race([layer.lottieDone, wait(15000)]); dur = 0; }
+        else dur = this.data.lotties[l?.lottie]?.ms || 1000;
       }
       await wait(Number(dur) || 0);
       const adv = st.advance || 'auto';
@@ -249,7 +258,68 @@ class Scene {
     // הכפתור נעלם ומופיע באותו קצב של השלב, כדי שהמעבר ייראה רציף (למשל כפתור שהופך בהדרגה לאדום)
     this.button.style.transition = `opacity ${t}ms ease`;
     this.button.classList.toggle('scene-hidden', st.button === 'hide');
-    for (const [, layer] of this.layers) layer.player?.play();
+    for (const [, layer] of this.layers) this.playLottie(layer);
+  }
+
+  // ניגון שכבת Lottie לפי השלב הנוכחי. שכבה שעוברת משלב לשלב (אותו id) לא נטענת מחדש,
+  // רק החלק שמתנגן בה משתנה. layer.lottieDone מתמלא כשהחלק שהתחיל לרוץ נגמר
+  playLottie(layer) {
+    const p = layer.player;
+    if (!p) return;
+    const s = layer.spec || {};
+    const key = JSON.stringify([s.lottie_segment, s.lottie_loop_segment, s.lottie_outro, !!s.lottie_loop]);
+    if (layer.playKey === key) return;
+    layer.playKey = key;
+    if (!layer.hooked) {
+      layer.hooked = true;
+      p.addEventListener('complete', () => layer.onComplete?.());
+      p.addEventListener('enterFrame', () => layer.onFrame?.());
+    }
+    layer.onFrame = layer.onComplete = null;
+    let done;
+    layer.lottieDone = new Promise((r) => { done = r; });
+    const play = (seg, loop, then) => {
+      p.loop = loop;
+      layer.onComplete = loop ? null : () => { layer.onComplete = null; then?.(); };
+      p.playSegments(seg, true);
+    };
+
+    if (s.lottie_outro) {
+      const o = s.lottie_outro;
+      const [a, b] = o.loop;
+      const span = b - a, every = o.every || span, n = Math.round(span / every);
+      const abs = p.firstFrame + p.currentFrame;
+      const outro = (j, off = 0) => {
+        const start = o.first + (o.stride ?? o.len) * (j % n);
+        // off: כמה פריימים הלולאה כבר עברה את נקודת המעבר. מעגלים למעלה כדי שהגלים לא יזוזו אחורה.
+        // מנגנים עד פריים אחד אחרי הסוף, כדי שהפריים האחרון שמוצג יהיה הכפתור הנקי
+        play([start + Math.min(Math.ceil(off - 1e-6), o.len - 1), start + o.len + 1], false, done);
+      };
+      if (!(p.loop && abs >= a - 0.01 && abs <= b + 0.01)) { outro(0); return; }
+      // ממשיכים את הלולאה עד נקודת המעבר הקרובה, ואז עוברים לסוף שממשיך בדיוק מאותו מקום
+      const phase = abs - a;
+      const j = Math.ceil((phase - 1e-6) / every);
+      const goal = j * every;
+      let base = 0, prev = phase;
+      const check = () => {
+        let cur = p.firstFrame + p.currentFrame - a;
+        if (cur + base < prev - span / 2) base += span; // הלולאה התחילה מחדש
+        cur += base;
+        prev = cur;
+        if (cur >= goal) { layer.onFrame = null; outro(j, cur - goal); }
+      };
+      layer.onFrame = check;
+      return;
+    }
+    if (s.lottie_segment) {
+      if (s.lottie_loop_segment) play(s.lottie_segment, false, () => { play(s.lottie_loop_segment, true); done(); });
+      else play(s.lottie_segment, !!s.lottie_loop, done);
+      return;
+    }
+    p.loop = !!s.lottie_loop;
+    if (!p.loop) layer.onComplete = () => { layer.onComplete = null; done(); };
+    else layer.lottieDone = null;
+    p.play();
   }
 
   keepInside(target, spec, D) {

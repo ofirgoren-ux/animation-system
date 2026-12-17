@@ -546,5 +546,79 @@ export const OBA_LIST = [
    ],
    "seamless": true
   }
+ },
+ {
+  "id": "oba11",
+  "name": "מים Lottie",
+  "rarity_tier": "common",
+  "weight": 50,
+  "engine_type": "stages",
+  "tags": [
+   "OBA"
+  ],
+  "has_sound": true,
+  "assets": {
+   "files": {
+    "water": "assets/oba/water.mp3",
+    "drop": "assets/oba/drop.mp3",
+    "water_lottie": "assets/lottie/water.json"
+   }
+  },
+  "config": {
+   "stages": [
+    {
+     "button": "hide",
+     "sound": "water",
+     "transition_ms": 0,
+     "duration": "lottie",
+     "advance": "tap_button",
+     "tap_sound": "drop",
+     "tap_haptic": true,
+     "layers": [
+      {
+       "id": "water",
+       "lottie": "water_lottie",
+       "w": 3,
+       "z": "front",
+       "enter": "none",
+       "lottie_segment": [
+        0,
+        60
+       ],
+       "lottie_loop_segment": [
+        60,
+        120
+       ]
+      }
+     ]
+    },
+    {
+     "button": "hide",
+     "transition_ms": 0,
+     "duration": "lottie",
+     "layers": [
+      {
+       "id": "water",
+       "lottie": "water_lottie",
+       "w": 3,
+       "z": "front",
+       "enter": "none",
+       "lottie_outro": {
+        "loop": [
+         60,
+         120
+        ],
+        "every": 10,
+        "first": 120,
+        "stride": 16,
+        "len": 15
+       }
+      }
+     ]
+    }
+   ],
+   "wait_timeout_ms": 20000,
+   "seamless": true
+  }
  }
 ];

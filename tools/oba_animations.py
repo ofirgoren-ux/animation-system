@@ -69,6 +69,16 @@ OBA = [
   dict(name='אזעקה Lottie', files=files('alarm') | {'alarm_lottie': 'assets/lottie/alarm.json'}, seamless=True, stages=[
     dict(button='hide', sound='alarm', transition_ms=0, duration='lottie',
          layers=[dict(id='alarm', lottie='alarm_lottie', w=3, z='front', enter='none')])]),
+  # המים כקובץ Lottie על תבנית הכפתור (tools/lottie_water.py): לחיצה על הכפתור מפעילה, המים עולים,
+  # הגלים נעים עד שלוחצים על המים, ואז המים מתנקזים והכפתור חוזר בדיוק כמו שהיה
+  dict(name='מים Lottie', files=files('water', 'drop') | {'water_lottie': 'assets/lottie/water.json'}, seamless=True,
+       wait_timeout_ms=20000, stages=[
+    dict(button='hide', sound='water', transition_ms=0, duration='lottie', advance='tap_button', tap_sound='drop', tap_haptic=True,
+         layers=[dict(id='water', lottie='water_lottie', w=3, z='front', enter='none',
+                      lottie_segment=[0, 60], lottie_loop_segment=[60, 120])]),
+    dict(button='hide', transition_ms=0, duration='lottie',
+         layers=[dict(id='water', lottie='water_lottie', w=3, z='front', enter='none',
+                      lottie_outro=dict(loop=[60, 120], every=10, first=120, stride=16, len=15))])]),
 ]
 
 def row(i, a):
@@ -83,6 +93,11 @@ open(os.path.join(ROOT, 'js/oba-data.js'), 'w').write(
     '// נוצר אוטומטית מ-tools/oba_animations.py. לא לערוך ידנית.\n'
     '// 9 ההפתעות מקובץ ה-XD, כאנימציות בשלבים.\n'
     'export const OBA_LIST = ' + json.dumps(rows, ensure_ascii=False, indent=1) + ';\n')
+
+# ההפתעות שנוספו אחרי migration-005 נכנסות רק לקבצי ה-SQL החדשים, כדי שהקבצים הקודמים לא ישתנו
+NEWER = {'מים Lottie'}
+rows_all = rows
+rows = [r for r in rows_all if r['name'] not in NEWER]
 
 def q(s): return "'" + s.replace("'", "''") + "'"
 vals = ',\n'.join(f"  ({q(r['name'])}, {q(json.dumps(r['assets'], ensure_ascii=False))}::jsonb, {q(json.dumps(r['config'], ensure_ascii=False))}::jsonb)" for r in rows)
@@ -144,5 +159,24 @@ where not exists (select 1 from public.animations a where a.name = v.name);
 
 update public.animations set status = 'qa'        where status = 'draft' and 'OBA' = any(tags) and name in ({names});
 update public.animations set status = 'published' where status = 'qa'    and 'OBA' = any(tags) and name in ({names});
+commit;
+""")
+
+# migration-006: מוסיף את "מים Lottie" (אותו מבנה כמו migration-005: מוסיף רק מה שעוד לא קיים)
+new6 = [r for r in rows_all if r['name'] == 'מים Lottie']
+vals6 = ',\n'.join(f"  ({q(r['name'])}, {q(json.dumps(r['assets'], ensure_ascii=False))}::jsonb, {q(json.dumps(r['config'], ensure_ascii=False))}::jsonb)" for r in new6)
+open(os.path.join(ROOT, 'supabase/migration-006.sql'), 'w').write(f"""-- migration-006: הוספת ההפתעה "מים Lottie" (מים שמתמלאים בתוך הכפתור, בנויים ב-Lottie)
+-- מריצים ב-Supabase: SQL Editor > New query > מדביקים את כל הקובץ > Run. אפשר להריץ שוב בלי נזק.
+-- ביטול: delete from public.animations where name = 'מים Lottie';
+begin;
+insert into public.animations (name, engine_type, rarity_tier, weight, tags, has_sound, assets, config)
+select v.name, 'stages'::public.engine_type, 'common', 50, array['OBA'], true, v.assets, v.config
+from (values
+{vals6}
+) as v(name, assets, config)
+where not exists (select 1 from public.animations a where a.name = v.name);
+
+update public.animations set status = 'qa'        where status = 'draft' and 'OBA' = any(tags) and name = 'מים Lottie';
+update public.animations set status = 'published' where status = 'qa'    and 'OBA' = any(tags) and name = 'מים Lottie';
 commit;
 """)
