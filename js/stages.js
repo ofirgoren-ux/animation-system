@@ -5,6 +5,8 @@
 // מבנה config (כל המידות ביחידות של קוטר הכפתור, ומרכז הכפתור הוא 0,0):
 // {
 //   "wait_timeout_ms": 20000,          // כמה זמן לחכות ללחיצה לפני שהאנימציה נגמרת בלי להיחשב
+//   "seamless": true,                  // אנימציה שמתחילה ונגמרת בדיוק בציור הכפתור (Lottie על תבנית הכפתור):
+//                                      // הכפתור מתחלף בה בלי עמעום, וחוזר בלי עמעום
 //   "stages": [{
 //     "button": "show" | "hide",       // ברירת מחדל: show
 //     "background": "#000000" | null,  // צבע רקע למסך מלא. null מחזיר לרקע הרגיל
@@ -12,10 +14,12 @@
 //                  "z": "front" | "back", "enter": "fade" | "grow" | "pop" | "bounce" | "rise" | "none",
 //                  "frames": ["water1", "water2"], "frame_ms": 1000,  // החלפת תמונות בלולאה
 //                  "loop": "wander",                                  // תנועה חופשית על המסך
+//                  "lottie": "alarm", "lottie_loop": false,           // שכבת Lottie (קובץ ‎.json)
 //                  "text": "...", "size": 0.13, "color": "#707070" }],
 //     "transition_ms": 400,            // משך המעבר מהשלב הקודם
 //     "sound": "buzz", "sound_loop": false,
-//     "duration": 1000 | "sound",      // כמה זמן השלב רץ. בזמן הזה אין לחיצות
+//     "duration": 1000 | "sound" | "lottie",  // כמה זמן השלב רץ. בזמן הזה אין לחיצות
+//                                      // "lottie": האורך של שכבת ה-Lottie הראשונה בשלב
 //     "advance": "auto" | "tap_button" | "tap_object",
 //     "tap_target": "fly",             // ל-tap_object: מזהה השכבה שצריך ללחוץ עליה
 //     "tap_sound": "drop",             // צליל ברגע הלחיצה שמעבירה שלב
@@ -26,6 +30,7 @@
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const AUDIO_EXT = /\.(mp3|m4a|aac|wav|ogg|oga|webm)(\?|$)/i;
+const LOTTIE_EXT = /\.json(\?|$)/i;
 
 export function vibrate(ms = 15) {
   try { navigator.vibrate?.(ms); } catch { /* לא נתמך */ }
@@ -60,6 +65,9 @@ export function createStagesEngine(tools) {
       }
       const images = {};
       const sounds = {};
+      const lotties = {};
+      for (const st of stages) for (const l of st.layers || []) if (l.lottie) used.add(l.lottie);
+      if ([...used].some((k) => LOTTIE_EXT.test(files[k] || ''))) await tools.lottie();
       // כל הקבצים של כל השלבים נטענים מראש, כדי שלא יהיה עיכוב בין שלב לשלב
       await Promise.all([...used].map(async (key) => {
         const url = files[key];
@@ -67,6 +75,11 @@ export function createStagesEngine(tools) {
         const full = tools.resolve(url);
         if (AUDIO_EXT.test(url)) {
           sounds[key] = await tools.prepareSound(full).catch(() => null);
+        } else if (LOTTIE_EXT.test(url)) {
+          const res = await fetch(full);
+          if (!res.ok) throw new Error('טעינת Lottie נכשלה: ' + key);
+          const json = await res.json();
+          lotties[key] = { json, ratio: json.h / json.w || 1, ms: ((json.op - json.ip) / json.fr) * 1000 };
         } else {
           const img = new Image();
           img.decoding = 'async';
@@ -75,7 +88,7 @@ export function createStagesEngine(tools) {
           images[key] = { src: full, ratio: img.naturalHeight / img.naturalWidth || 1 };
         }
       }));
-      return { images, sounds };
+      return { images, sounds, lotties };
     },
 
     // env: { root, button } — root הוא האלמנט שבו מציירים, button הוא הכפתור האמיתי
@@ -107,6 +120,7 @@ class Scene {
     }
     this.layers = new Map();
     this.loops = [];
+    this.players = [];
     this.sound = null;
     this.bg = document.createElement('div');
     this.bg.className = 'scene-bg';
@@ -139,12 +153,16 @@ class Scene {
     for (let i = 0; i < stages.length; i++) {
       const st = stages[i];
       const t = st.transition_ms ?? 400;
-      this.apply(st, t);
+      await this.apply(st, t);
       if (st.sound) {
         if (st.sound_loop) { this.stopLoopSound(); this.loopSound = this.playSound(st.sound, true); } else this.playSound(st.sound);
       }
       let dur = st.duration ?? t;
       if (dur === 'sound') dur = (this.data.sounds[st.sound]?.duration || 1) * 1000;
+      if (dur === 'lottie') {
+        const l = (st.layers || []).find((x) => x.lottie);
+        dur = this.data.lotties[l?.lottie]?.ms || 1000;
+      }
       await wait(Number(dur) || 0);
       const adv = st.advance || 'auto';
       if (adv === 'auto') continue;
@@ -194,11 +212,9 @@ class Scene {
     });
   }
 
-  apply(st, t) {
+  async apply(st, t) {
     const { cx, cy, D } = this.g;
-    // הכפתור נעלם ומופיע באותו קצב של השלב, כדי שהמעבר ייראה רציף (למשל כפתור שהופך בהדרגה לאדום)
-    this.button.style.transition = `opacity ${t}ms ease`;
-    this.button.classList.toggle('scene-hidden', st.button === 'hide');
+    const ready = [];
     this.bg.style.transition = `background-color ${t}ms ease`;
     this.bg.style.backgroundColor = st.background || 'transparent';
     const next = new Set();
@@ -213,6 +229,7 @@ class Scene {
       let layer = this.layers.get(id);
       if (!layer) {
         layer = this.createLayer(id, spec, D);
+        if (layer.ready) ready.push(layer.ready);
         layer.el.style.left = cx + 'px';
         layer.el.style.top = cy + 'px';
         this.layers.set(id, layer);
@@ -227,6 +244,12 @@ class Scene {
     for (const [id, layer] of this.layers) {
       if (!next.has(id)) { this.exit(layer, t); this.layers.delete(id); }
     }
+    // שכבות Lottie: מחכים שהפריים הראשון יצויר, ורק אז מסתירים את הכפתור, כדי שלא יהיה רגע ריק
+    if (ready.length) await Promise.all(ready);
+    // הכפתור נעלם ומופיע באותו קצב של השלב, כדי שהמעבר ייראה רציף (למשל כפתור שהופך בהדרגה לאדום)
+    this.button.style.transition = `opacity ${t}ms ease`;
+    this.button.classList.toggle('scene-hidden', st.button === 'hide');
+    for (const [, layer] of this.layers) layer.player?.play();
   }
 
   keepInside(target, spec, D) {
@@ -249,7 +272,24 @@ class Scene {
     el.dataset.id = id;
     const w0 = spec.w ?? 1;
     el.style.width = w0 * D + 'px';
-    if (spec.text) {
+    if (spec.lottie) {
+      const lt = this.data.lotties[spec.lottie];
+      el.classList.add('scene-lottie');
+      el.style.height = w0 * D * (lt?.ratio || 1) + 'px';
+      this.root.appendChild(el);
+      const player = window.lottie.loadAnimation({
+        container: el, renderer: 'svg', loop: !!spec.lottie_loop, autoplay: false,
+        animationData: JSON.parse(JSON.stringify(lt.json)),
+        rendererSettings: { preserveAspectRatio: 'xMidYMid meet' },
+      });
+      const ready = new Promise((r) => {
+        if (player.isLoaded) r(); else player.addEventListener('DOMLoaded', r);
+        setTimeout(r, 800);
+      });
+      this.players.push(player);
+      const half = (w0 * D) / 2;
+      return { el, w0, hw: half, hh: half * (lt?.ratio || 1), player, ready, state: { dx: 0, dy: 0, w: w0, rot: 0, opacity: 0 }, anim: null };
+    } else if (spec.text) {
       el.classList.add('scene-text');
       el.textContent = spec.text;
       el.style.fontSize = (spec.size ?? 0.13) * D + 'px';
@@ -348,6 +388,7 @@ class Scene {
     if (layer.wandering) { layer.wandering = false; layer.wanderAnim?.cancel(); }
     const from = { transform: getComputedStyle(layer.el).transform, opacity: getComputedStyle(layer.el).opacity };
     layer.anim?.cancel();
+    if (t === 0) { layer.el.remove(); return; }
     const a = layer.el.animate([from, { transform: from.transform, opacity: 0 }], { duration: Math.max(t, 1), fill: 'forwards' });
     a.finished.catch(() => {}).then(() => layer.el.remove());
   }
@@ -390,7 +431,8 @@ class Scene {
 
   // השלב האחרון נגמר: הכל חוזר לכפתור
   async finish() {
-    const t = 350;
+    // אנימציה שנגמרת בדיוק בציור הכפתור: מחליפים בחזרה מיד, בלי עמעום
+    const t = this.anim.config.seamless ? 0 : 350;
     this.stopLoopSound();
     for (const [, layer] of this.layers) this.exit(layer, t);
     this.layers.clear();
@@ -403,6 +445,7 @@ class Scene {
 
   cleanup() {
     this.stopLoopSound();
+    this.players.forEach((p) => { try { p.destroy(); } catch { /* כבר נהרס */ } });
     this.loops.forEach(clearInterval);
     for (const [, layer] of this.layers) { layer.wandering = false; layer.el.remove(); }
     this.layers.clear();

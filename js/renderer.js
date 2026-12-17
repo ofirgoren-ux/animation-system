@@ -27,6 +27,12 @@ import { createStagesEngine } from './stages.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // כתובת יחסית (למשל assets/oba/fly.gif) נפתרת ביחס לשורש האתר, גם מתוך ממשק הניהול
+// טוען את נגן ה-Lottie (פעם אחת) ומחזיר אותו
+export async function lottieLib() {
+  await loadScript(LIBS.lottie);
+  return window.lottie;
+}
+
 export function resolveAsset(url) {
   if (!url || /^(https?:|data:|blob:|\/)/.test(url)) return url;
   return new URL('../' + url, import.meta.url).href;
@@ -218,6 +224,7 @@ function playSound(buffer, volume = 1, loop = false) {
 // מנוע השלבים מקבל את כלי הקול והקבצים מכאן
 engines.stages = createStagesEngine({
   resolve: resolveAsset,
+  lottie: lottieLib,
   prepareSound: (url) => prepareSound(url),
   playBuffer: (buffer, { loop = false, volume = 1 } = {}) => playSound(buffer, volume, loop),
 });

@@ -30,4 +30,7 @@ update public.animations set config = '{"stages": [{"button": "hide", "sound": "
 update public.animations set config = '{"stages": [{"button": "show", "sound": "water", "transition_ms": 2000, "duration": 2000, "advance": "tap_button", "tap_sound": "drop", "layers": [{"id": "water", "frames": ["water1", "water2"], "frame_ms": 1000, "dx": 0.002, "dy": 0.179, "w": 3.37, "z": "front", "clip": "button", "enter": "rise"}]}], "wait_timeout_ms": 20000}'::jsonb,
   assets = '{"files": {"water1": "assets/oba/water1.svg", "water2": "assets/oba/water2.svg", "water": "assets/oba/water.mp3", "drop": "assets/oba/drop.mp3"}}'::jsonb
   where name = 'מים' and 'OBA' = any(tags);
+update public.animations set config = '{"stages": [{"button": "hide", "sound": "alarm", "transition_ms": 0, "duration": "lottie", "layers": [{"id": "alarm", "lottie": "alarm_lottie", "w": 3, "z": "front", "enter": "none"}]}], "seamless": true}'::jsonb,
+  assets = '{"files": {"alarm": "assets/oba/alarm.mp3", "alarm_lottie": "assets/lottie/alarm.json"}}'::jsonb
+  where name = 'אזעקה Lottie' and 'OBA' = any(tags);
 commit;

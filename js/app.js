@@ -1,6 +1,6 @@
 import { isConfigured } from './config.js';
 import { getSupabase } from './supabase.js';
-import { Renderer, unlockAudio, isMuted, setMuted } from './renderer.js';
+import { Renderer, unlockAudio, isMuted, setMuted, lottieLib, resolveAsset } from './renderer.js';
 import { pressFeedback } from './stages.js';
 import { AnimationQueue } from './queue.js';
 import { Progress } from './progress.js';
@@ -53,6 +53,7 @@ async function boot() {
   updateMute();
   updateFooter();
   show('home-view');
+  mountButtonFace();
   const testKey = new URLSearchParams(location.search).get('test');
   if (testKey) {
     testAnim = await loadTestAnim(testKey);
@@ -63,6 +64,26 @@ async function boot() {
 
   // סנכרון כשהאפליקציה עוברת לרקע
   document.addEventListener('visibilitychange', () => { if (document.hidden) queue.sync(); });
+}
+
+// הכפתור מצויר מקובץ Lottie (assets/lottie/button.json). אנימציות שנבנות על אותה תבנית
+// מתחילות ונגמרות בדיוק בציור הזה, כך שהמעבר מהכפתור לאנימציה ובחזרה רציף לעין.
+async function mountButtonFace() {
+  try {
+    const lottie = await lottieLib();
+    const btn = $('surprise');
+    const face = document.createElement('div');
+    face.className = 'btn-face';
+    face.setAttribute('aria-hidden', 'true');
+    btn.prepend(face);
+    const player = lottie.loadAnimation({
+      container: face, renderer: 'svg', loop: false, autoplay: false,
+      path: resolveAsset('assets/lottie/button.json'),
+    });
+    player.addEventListener('DOMLoaded', () => { player.goToAndStop(0, true); btn.classList.add('lottie-face'); });
+  } catch (err) {
+    console.warn('ציור הכפתור מ-Lottie נכשל, נשאר הכפתור הרגיל', err);
+  }
 }
 
 // מצב בדיקה: טוען אנימציה אחת לפי שם או מזהה

@@ -4,12 +4,13 @@
 import json, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 A = 'assets/oba/'
-def files(*keys):
+def files(*keys, lottie=()):
     ext = {'fly': 'gif'}
     out = {}
     for k in keys:
         if k in ('doorbell','mystery','alarm','splat','best','buzz','howl','moo','water','drop'): out[k] = A + k + '.mp3'
         else: out[k] = A + k + '.' + ext.get(k, 'svg')
+    for k in lottie: out[k] = 'assets/lottie/' + k + '.json'
     return out
 
 SKIN = dict(dx=-0.02, dy=-0.003, w=1.164 * 1.4, z='front')  # תמונה שמחליפה את הכפתור
@@ -64,11 +65,16 @@ OBA = [
   dict(name='מים', files=files('water1', 'water2', 'water', 'drop'), wait_timeout_ms=20000, stages=[
     dict(button='show', sound='water', transition_ms=2000, duration=2000, advance='tap_button', tap_sound='drop',
          layers=[dict(id='water', frames=['water1', 'water2'], frame_ms=1000, dx=0.002, dy=0.179, w=3.37, z='front', clip='button', enter='rise')])]),
+  # אותה אזעקה, הפעם כקובץ Lottie שבנוי על תבנית הכפתור: מתחילה ונגמרת בדיוק בכפתור, בלי עמעום
+  dict(name='אזעקה Lottie', files=files('alarm') | {'alarm_lottie': 'assets/lottie/alarm.json'}, seamless=True, stages=[
+    dict(button='hide', sound='alarm', transition_ms=0, duration='lottie',
+         layers=[dict(id='alarm', lottie='alarm_lottie', w=3, z='front', enter='none')])]),
 ]
 
 def row(i, a):
     cfg = {'stages': a['stages']}
     if 'wait_timeout_ms' in a: cfg['wait_timeout_ms'] = a['wait_timeout_ms']
+    if a.get('seamless'): cfg['seamless'] = True
     return {'id': f'oba{i+1}', 'name': a['name'], 'rarity_tier': 'common', 'weight': 50, 'engine_type': 'stages',
             'tags': ['OBA'], 'has_sound': True, 'assets': {'files': a['files']}, 'config': cfg}
 
@@ -120,5 +126,23 @@ open(os.path.join(ROOT, 'supabase/migration-004.sql'), 'w').write(f"""-- migrati
 -- הקובץ משנה רק את 9 ההפתעות עם התגית OBA, ולא נוגע בשום דבר אחר.
 begin;
 {upd}
+commit;
+""")
+
+# migration-005: מוסיף הפתעות חדשות שעוד אין במסד הנתונים (כרגע: האזעקה ב-Lottie), ומפרסם אותן.
+open(os.path.join(ROOT, 'supabase/migration-005.sql'), 'w').write(f"""-- migration-005: הוספת הפתעות חדשות מ-OBA שעוד לא נמצאות במסד הנתונים (כרגע: "אזעקה Lottie")
+-- מריצים ב-Supabase: SQL Editor > New query > מדביקים את כל הקובץ > Run. אפשר להריץ שוב בלי נזק:
+-- הפתעה שכבר קיימת לא נוספת שוב, ולא משתנה.
+-- ביטול: delete from public.animations where name = 'אזעקה Lottie';
+begin;
+insert into public.animations (name, engine_type, rarity_tier, weight, tags, has_sound, assets, config)
+select v.name, 'stages'::public.engine_type, 'common', 50, array['OBA'], true, v.assets, v.config
+from (values
+{vals}
+) as v(name, assets, config)
+where not exists (select 1 from public.animations a where a.name = v.name);
+
+update public.animations set status = 'qa'        where status = 'draft' and 'OBA' = any(tags) and name in ({names});
+update public.animations set status = 'published' where status = 'qa'    and 'OBA' = any(tags) and name in ({names});
 commit;
 """)

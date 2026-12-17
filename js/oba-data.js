@@ -509,5 +509,42 @@ export const OBA_LIST = [
    ],
    "wait_timeout_ms": 20000
   }
+ },
+ {
+  "id": "oba10",
+  "name": "אזעקה Lottie",
+  "rarity_tier": "common",
+  "weight": 50,
+  "engine_type": "stages",
+  "tags": [
+   "OBA"
+  ],
+  "has_sound": true,
+  "assets": {
+   "files": {
+    "alarm": "assets/oba/alarm.mp3",
+    "alarm_lottie": "assets/lottie/alarm.json"
+   }
+  },
+  "config": {
+   "stages": [
+    {
+     "button": "hide",
+     "sound": "alarm",
+     "transition_ms": 0,
+     "duration": "lottie",
+     "layers": [
+      {
+       "id": "alarm",
+       "lottie": "alarm_lottie",
+       "w": 3,
+       "z": "front",
+       "enter": "none"
+      }
+     ]
+    }
+   ],
+   "seamless": true
+  }
  }
 ];
