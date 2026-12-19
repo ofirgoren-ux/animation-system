@@ -88,7 +88,8 @@ OBA = [
   dict(name='בועת מסטיק', files={'gum_blow': 'assets/oba/gum_blow.mp3', 'gum_pop': 'assets/oba/gum_pop.mp3', 'gum_lottie': 'assets/lottie/gum.json'},
        seamless=True, wait_timeout_ms=20000, stages=[
     dict(button='hide', sound='gum_blow', transition_ms=0, duration='lottie', advance='tap_object', tap_target='gum', tap_sound='gum_pop', tap_haptic=True,
-         layers=[dict(id='gum', lottie='gum_lottie', w=4.5, z='front', enter='none', lottie_segment=[0, 36], lottie_loop_segment=[36, 96])]),
+         layers=[dict(id='gum', lottie='gum_lottie', w=4.5, z='front', enter='none', lottie_segment=[0, 36], lottie_loop_segment=[36, 96],
+                      hit=dict(dx=0.03, dy=-0.17, r=1.16))]),   # רק הבועה מפוצצת
     dict(button='hide', transition_ms=0, duration='lottie',
          layers=[dict(id='gum', lottie='gum_lottie', w=4.5, z='front', enter='none', lottie_segment=[100, 161])])]),
 ]

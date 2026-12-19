@@ -203,6 +203,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
 .scene-layer img { display: block; width: 100%; height: auto; user-select: none; }
 .scene-layer img.frame-next { position: absolute; inset: 0; opacity: 0; }
 .scene-layer.tappable { pointer-events: auto; cursor: pointer; }
+.scene-hit { position: absolute; border-radius: 50%; z-index: 5; pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .scene-text { text-align: center; color: var(--muted); font-weight: 600; white-space: nowrap; }
 .mock-btn { position: absolute; left: 50%; top: 50%; width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%; background: var(--grad); z-index: 2; cursor: pointer; transition: opacity .3s; }
 .mock-btn.scene-hidden { opacity: 0; }

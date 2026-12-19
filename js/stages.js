@@ -29,6 +29,8 @@
 //                                      // "lottie": עד שהחלק שמתנגן בשכבת ה-Lottie הראשונה בשלב נגמר
 //     "advance": "auto" | "tap_button" | "tap_object",
 //     "tap_target": "fly",             // ל-tap_object: מזהה השכבה שצריך ללחוץ עליה
+//                                      // לשכבה אפשר לתת "hit": { "dx": 0, "dy": -0.17, "r": 1.16 }: אזור לחיצה עגול
+//                                      // (ביחידות של קוטר הכפתור, ממרכז הכפתור). בלי hit: כל השכבה
 //     "tap_sound": "drop",             // צליל ברגע הלחיצה שמעבירה שלב
 //     "tap_haptic": true               // רטט ברגע הלחיצה. ברירת מחדל: רטט רק כשהכפתור מוצג
 //   }]
@@ -188,10 +190,24 @@ class Scene {
   waitTap(st, timeout) {
     return new Promise((resolve) => {
       let target;
+      let hitEl = null;
       if (st.advance === 'tap_object') {
-        target = this.layers.get(st.tap_target)?.el;
+        const layer = this.layers.get(st.tap_target);
+        target = layer?.el;
         if (!target) { resolve(true); return; }
-        target.classList.add('tappable');
+        const hit = layer.spec?.hit;
+        if (hit) {
+          // אזור לחיצה עגול בתוך השכבה (למשל רק הבועה, לא כל המסך)
+          const { cx, cy, D } = this.g;
+          const r = (hit.r ?? 0.5) * D;
+          hitEl = document.createElement('div');
+          hitEl.className = 'scene-hit tappable';
+          Object.assign(hitEl.style, { left: cx + (hit.dx ?? 0) * D - r + 'px', top: cy + (hit.dy ?? 0) * D - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px' });
+          this.root.appendChild(hitEl);
+          target = hitEl;
+        } else {
+          target.classList.add('tappable');
+        }
       } else {
         target = this.button;
       }
@@ -203,6 +219,7 @@ class Scene {
         clearTimeout(timer);
         target.removeEventListener('click', onTap);
         target.classList.remove('tappable');
+        hitEl?.remove();
         document.removeEventListener('visibilitychange', onHide);
         resolve(ok);
       };

@@ -663,7 +663,12 @@ export const OBA_LIST = [
        "lottie_loop_segment": [
         36,
         96
-       ]
+       ],
+       "hit": {
+        "dx": 0.03,
+        "dy": -0.17,
+        "r": 1.16
+       }
       }
      ]
     },
