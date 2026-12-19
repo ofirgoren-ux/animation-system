@@ -92,11 +92,22 @@ def row(i, a):
     return {'id': f'oba{i+1}', 'name': a['name'], 'rarity_tier': 'common', 'weight': 50, 'engine_type': 'stages',
             'tags': ['OBA'], 'has_sound': True, 'assets': {'files': a['files']}, 'config': cfg}
 
+# הפתעות ישנות שהוחלפו בגרסה חדשה (migration-008 מעביר אותן לארכיון). לא מופיעות במצב הדגמה
+REPLACED = {'התזת סליים'}
+RENAMED = {'התזת סליים Lottie': 'התזת סליים'}
 rows = [row(i, a) for i, a in enumerate(OBA)]
+
+def write_once(rel, text):
+    # קבצי migration שכבר הורצו לא נכתבים מחדש, כדי ששינוי כאן לא ישנה אותם בדיעבד
+    path = os.path.join(ROOT, rel)
+    if not os.path.exists(path): open(path, 'w').write(text)
+
+# הגרסה החדשה מקבלת את השם של הישנה (כמו ב-migration-008)
+demo_rows = [dict(r, name=RENAMED.get(r['name'], r['name'])) for r in rows if r['name'] not in REPLACED]
 open(os.path.join(ROOT, 'js/oba-data.js'), 'w').write(
     '// נוצר אוטומטית מ-tools/oba_animations.py. לא לערוך ידנית.\n'
     '// 9 ההפתעות מקובץ ה-XD, כאנימציות בשלבים.\n'
-    'export const OBA_LIST = ' + json.dumps(rows, ensure_ascii=False, indent=1) + ';\n')
+    'export const OBA_LIST = ' + json.dumps(demo_rows, ensure_ascii=False, indent=1) + ';\n')
 
 # ההפתעות שנוספו אחרי migration-005 נכנסות רק לקבצי ה-SQL החדשים, כדי שהקבצים הקודמים לא ישתנו
 NEWER = {'מים Lottie', 'התזת סליים Lottie'}
@@ -129,7 +140,7 @@ update public.animations set status = 'qa'        where status = 'draft' and 'OB
 update public.animations set status = 'published' where status = 'qa'    and 'OBA' = any(tags) and name in ({names});
 commit;
 """
-open(os.path.join(ROOT, 'supabase/migration-003.sql'), 'w').write(sql)
+write_once('supabase/migration-003.sql', sql)
 print('ok', len(rows))
 
 # migration-004: מעדכן במסד הנתונים את ההגדרות של 9 ההפתעות לגרסה הנוכחית שבקובץ הזה.
@@ -139,7 +150,7 @@ upd = '\n'.join(
     f"  assets = {q(json.dumps(r['assets'], ensure_ascii=False))}::jsonb\n"
     f"  where name = {q(r['name'])} and 'OBA' = any(tags);"
     for r in rows)
-open(os.path.join(ROOT, 'supabase/migration-004.sql'), 'w').write(f"""-- migration-004: עדכון ההגדרות של 9 ההפתעות מ-OBA לגרסה האחרונה
+write_once('supabase/migration-004.sql', f"""-- migration-004: עדכון ההגדרות של 9 ההפתעות מ-OBA לגרסה האחרונה
 -- (זבוב שנוחת ומחכה ועף אחרי הלחיצה, מים שמתמלאים בתוך הכפתור, ירח שחוזר לכפתור, וגודל הכפתור האדום והסמיילי)
 -- מריצים ב-Supabase: SQL Editor > New query > מדביקים את כל הקובץ > Run. אפשר להריץ שוב בלי נזק.
 -- הקובץ משנה רק את 9 ההפתעות עם התגית OBA, ולא נוגע בשום דבר אחר.
@@ -149,7 +160,7 @@ commit;
 """)
 
 # migration-005: מוסיף הפתעות חדשות שעוד אין במסד הנתונים (כרגע: האזעקה ב-Lottie), ומפרסם אותן.
-open(os.path.join(ROOT, 'supabase/migration-005.sql'), 'w').write(f"""-- migration-005: הוספת הפתעות חדשות מ-OBA שעוד לא נמצאות במסד הנתונים (כרגע: "אזעקה Lottie")
+write_once('supabase/migration-005.sql', f"""-- migration-005: הוספת הפתעות חדשות מ-OBA שעוד לא נמצאות במסד הנתונים (כרגע: "אזעקה Lottie")
 -- מריצים ב-Supabase: SQL Editor > New query > מדביקים את כל הקובץ > Run. אפשר להריץ שוב בלי נזק:
 -- הפתעה שכבר קיימת לא נוספת שוב, ולא משתנה.
 -- ביטול: delete from public.animations where name = 'אזעקה Lottie';
@@ -169,7 +180,7 @@ commit;
 # migration-006: מוסיף את "מים Lottie" (אותו מבנה כמו migration-005: מוסיף רק מה שעוד לא קיים)
 new6 = [r for r in rows_all if r['name'] == 'מים Lottie']
 vals6 = ',\n'.join(f"  ({q(r['name'])}, {q(json.dumps(r['assets'], ensure_ascii=False))}::jsonb, {q(json.dumps(r['config'], ensure_ascii=False))}::jsonb)" for r in new6)
-open(os.path.join(ROOT, 'supabase/migration-006.sql'), 'w').write(f"""-- migration-006: הוספת ההפתעה "מים Lottie" (מים שמתמלאים בתוך הכפתור, בנויים ב-Lottie)
+write_once('supabase/migration-006.sql', f"""-- migration-006: הוספת ההפתעה "מים Lottie" (מים שמתמלאים בתוך הכפתור, בנויים ב-Lottie)
 -- מריצים ב-Supabase: SQL Editor > New query > מדביקים את כל הקובץ > Run. אפשר להריץ שוב בלי נזק.
 -- ביטול: delete from public.animations where name = 'מים Lottie';
 begin;
@@ -188,7 +199,7 @@ commit;
 # migration-007: מוסיף את "התזת סליים Lottie"
 new7 = [r for r in rows_all if r['name'] == 'התזת סליים Lottie']
 vals7 = ',\n'.join(f"  ({q(r['name'])}, {q(json.dumps(r['assets'], ensure_ascii=False))}::jsonb, {q(json.dumps(r['config'], ensure_ascii=False))}::jsonb)" for r in new7)
-open(os.path.join(ROOT, 'supabase/migration-007.sql'), 'w').write(f"""-- migration-007: הוספת ההפתעה "התזת סליים Lottie" (התעטשות עם התזת סליים, בנויה ב-Lottie)
+write_once('supabase/migration-007.sql', f"""-- migration-007: הוספת ההפתעה "התזת סליים Lottie" (התעטשות עם התזת סליים, בנויה ב-Lottie)
 -- מריצים ב-Supabase: SQL Editor > New query > מדביקים את כל הקובץ > Run. אפשר להריץ שוב בלי נזק.
 -- ביטול: delete from public.animations where name = 'התזת סליים Lottie';
 begin;

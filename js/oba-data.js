@@ -88,43 +88,6 @@ export const OBA_LIST = [
   }
  },
  {
-  "id": "oba4",
-  "name": "התזת סליים",
-  "rarity_tier": "common",
-  "weight": 50,
-  "engine_type": "stages",
-  "tags": [
-   "OBA"
-  ],
-  "has_sound": true,
-  "assets": {
-   "files": {
-    "slime": "assets/oba/slime.svg",
-    "splat": "assets/oba/splat.mp3"
-   }
-  },
-  "config": {
-   "stages": [
-    {
-     "sound": "splat",
-     "transition_ms": 600,
-     "duration": 1600,
-     "layers": [
-      {
-       "id": "slime",
-       "asset": "slime",
-       "dx": -0.127,
-       "dy": 0.059,
-       "w": 3.582,
-       "z": "back",
-       "enter": "grow"
-      }
-     ]
-    }
-   ]
-  }
- },
- {
   "id": "oba5",
   "name": "אתה הכי טוב",
   "rarity_tier": "common",
@@ -623,7 +586,7 @@ export const OBA_LIST = [
  },
  {
   "id": "oba12",
-  "name": "התזת סליים Lottie",
+  "name": "התזת סליים",
   "rarity_tier": "common",
   "weight": 50,
   "engine_type": "stages",
