@@ -33,9 +33,15 @@ export async function lottieLib() {
   return window.lottie;
 }
 
+// גרסת הקבצים: משנים אותה כשמעדכנים קבצי אנימציה, כדי שהדפדפן (בעיקר ספארי באייפון) יטען את כולם
+// מחדש יחד, ולא יערבב קובץ כפתור ישן עם אנימציה חדשה
+export const ASSET_VERSION = '2026-12-19b';
+
 export function resolveAsset(url) {
   if (!url || /^(https?:|data:|blob:|\/)/.test(url)) return url;
-  return new URL('../' + url, import.meta.url).href;
+  const u = new URL('../' + url, import.meta.url);
+  u.searchParams.set('v', ASSET_VERSION);
+  return u.href;
 }
 
 // ---------- מנועים ----------

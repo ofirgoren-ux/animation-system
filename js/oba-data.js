@@ -620,5 +620,42 @@ export const OBA_LIST = [
    "wait_timeout_ms": 20000,
    "seamless": true
   }
+ },
+ {
+  "id": "oba12",
+  "name": "התזת סליים Lottie",
+  "rarity_tier": "common",
+  "weight": 50,
+  "engine_type": "stages",
+  "tags": [
+   "OBA"
+  ],
+  "has_sound": true,
+  "assets": {
+   "files": {
+    "splat": "assets/oba/splat.mp3",
+    "slime_lottie": "assets/lottie/slime.json"
+   }
+  },
+  "config": {
+   "stages": [
+    {
+     "button": "hide",
+     "sound": "splat",
+     "transition_ms": 0,
+     "duration": "lottie",
+     "layers": [
+      {
+       "id": "slime",
+       "lottie": "slime_lottie",
+       "w": 4.5,
+       "z": "front",
+       "enter": "none"
+      }
+     ]
+    }
+   ],
+   "seamless": true
+  }
  }
 ];

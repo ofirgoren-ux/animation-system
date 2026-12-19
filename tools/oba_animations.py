@@ -79,6 +79,10 @@ OBA = [
     dict(button='hide', transition_ms=0, duration='lottie',
          layers=[dict(id='water', lottie='water_lottie', w=3, z='front', enter='none',
                       lottie_outro=dict(loop=[60, 120], every=10, first=120, stride=16, len=15))])]),
+  # התזת הסליים כקובץ Lottie (tools/lottie_slime.py): התעטשות שמתחילה ונגמרת בכפתור, בצורה המקורית מה-XD
+  dict(name='התזת סליים Lottie', files=files('splat') | {'slime_lottie': 'assets/lottie/slime.json'}, seamless=True, stages=[
+    dict(button='hide', sound='splat', transition_ms=0, duration='lottie',
+         layers=[dict(id='slime', lottie='slime_lottie', w=4.5, z='front', enter='none')])]),
 ]
 
 def row(i, a):
@@ -95,7 +99,7 @@ open(os.path.join(ROOT, 'js/oba-data.js'), 'w').write(
     'export const OBA_LIST = ' + json.dumps(rows, ensure_ascii=False, indent=1) + ';\n')
 
 # ההפתעות שנוספו אחרי migration-005 נכנסות רק לקבצי ה-SQL החדשים, כדי שהקבצים הקודמים לא ישתנו
-NEWER = {'מים Lottie'}
+NEWER = {'מים Lottie', 'התזת סליים Lottie'}
 rows_all = rows
 rows = [r for r in rows_all if r['name'] not in NEWER]
 
@@ -178,5 +182,24 @@ where not exists (select 1 from public.animations a where a.name = v.name);
 
 update public.animations set status = 'qa'        where status = 'draft' and 'OBA' = any(tags) and name = 'מים Lottie';
 update public.animations set status = 'published' where status = 'qa'    and 'OBA' = any(tags) and name = 'מים Lottie';
+commit;
+""")
+
+# migration-007: מוסיף את "התזת סליים Lottie"
+new7 = [r for r in rows_all if r['name'] == 'התזת סליים Lottie']
+vals7 = ',\n'.join(f"  ({q(r['name'])}, {q(json.dumps(r['assets'], ensure_ascii=False))}::jsonb, {q(json.dumps(r['config'], ensure_ascii=False))}::jsonb)" for r in new7)
+open(os.path.join(ROOT, 'supabase/migration-007.sql'), 'w').write(f"""-- migration-007: הוספת ההפתעה "התזת סליים Lottie" (התעטשות עם התזת סליים, בנויה ב-Lottie)
+-- מריצים ב-Supabase: SQL Editor > New query > מדביקים את כל הקובץ > Run. אפשר להריץ שוב בלי נזק.
+-- ביטול: delete from public.animations where name = 'התזת סליים Lottie';
+begin;
+insert into public.animations (name, engine_type, rarity_tier, weight, tags, has_sound, assets, config)
+select v.name, 'stages'::public.engine_type, 'common', 50, array['OBA'], true, v.assets, v.config
+from (values
+{vals7}
+) as v(name, assets, config)
+where not exists (select 1 from public.animations a where a.name = v.name);
+
+update public.animations set status = 'qa'        where status = 'draft' and 'OBA' = any(tags) and name = 'התזת סליים Lottie';
+update public.animations set status = 'published' where status = 'qa'    and 'OBA' = any(tags) and name = 'התזת סליים Lottie';
 commit;
 """)
