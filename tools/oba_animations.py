@@ -83,6 +83,14 @@ OBA = [
   dict(name='התזת סליים Lottie', files=files('splat') | {'slime_lottie': 'assets/lottie/slime.json'}, seamless=True, stages=[
     dict(button='hide', sound='splat', transition_ms=0, duration='lottie',
          layers=[dict(id='slime', lottie='slime_lottie', w=4.5, z='front', enter='none')])]),
+  # בועת מסטיק (tools/lottie_gum.py): לחיצה מנפחת בועה מהכפתור, לחיצה על הבועה מפוצצת אותה,
+  # החתיכות נוחתות על המסך ונמשכות חזרה לכפתור
+  dict(name='בועת מסטיק', files={'gum_blow': 'assets/oba/gum_blow.mp3', 'gum_pop': 'assets/oba/gum_pop.mp3', 'gum_lottie': 'assets/lottie/gum.json'},
+       seamless=True, wait_timeout_ms=20000, stages=[
+    dict(button='hide', sound='gum_blow', transition_ms=0, duration='lottie', advance='tap_object', tap_target='gum', tap_sound='gum_pop', tap_haptic=True,
+         layers=[dict(id='gum', lottie='gum_lottie', w=4.5, z='front', enter='none', lottie_segment=[0, 36], lottie_loop_segment=[36, 96])]),
+    dict(button='hide', transition_ms=0, duration='lottie',
+         layers=[dict(id='gum', lottie='gum_lottie', w=4.5, z='front', enter='none', lottie_segment=[100, 161])])]),
 ]
 
 def row(i, a):
@@ -110,7 +118,7 @@ open(os.path.join(ROOT, 'js/oba-data.js'), 'w').write(
     'export const OBA_LIST = ' + json.dumps(demo_rows, ensure_ascii=False, indent=1) + ';\n')
 
 # ההפתעות שנוספו אחרי migration-005 נכנסות רק לקבצי ה-SQL החדשים, כדי שהקבצים הקודמים לא ישתנו
-NEWER = {'מים Lottie', 'התזת סליים Lottie'}
+NEWER = {'מים Lottie', 'התזת סליים Lottie', 'בועת מסטיק'}
 rows_all = rows
 rows = [r for r in rows_all if r['name'] not in NEWER]
 
@@ -212,5 +220,24 @@ where not exists (select 1 from public.animations a where a.name = v.name);
 
 update public.animations set status = 'qa'        where status = 'draft' and 'OBA' = any(tags) and name = 'התזת סליים Lottie';
 update public.animations set status = 'published' where status = 'qa'    and 'OBA' = any(tags) and name = 'התזת סליים Lottie';
+commit;
+""")
+
+# migration-009: מוסיף את "בועת מסטיק"
+new9 = [r for r in rows_all if r['name'] == 'בועת מסטיק']
+vals9 = ',\n'.join(f"  ({q(r['name'])}, {q(json.dumps(r['assets'], ensure_ascii=False))}::jsonb, {q(json.dumps(r['config'], ensure_ascii=False))}::jsonb)" for r in new9)
+write_once('supabase/migration-009.sql', f"""-- migration-009: הוספת ההפתעה "בועת מסטיק" (אנימציה בשני שלבים, בנויה ב-Lottie)
+-- מריצים ב-Supabase: SQL Editor > New query > מדביקים את כל הקובץ > Run. אפשר להריץ שוב בלי נזק.
+-- ביטול: delete from public.animations where name = 'בועת מסטיק';
+begin;
+insert into public.animations (name, engine_type, rarity_tier, weight, tags, has_sound, assets, config)
+select v.name, 'stages'::public.engine_type, 'common', 50, array['OBA'], true, v.assets, v.config
+from (values
+{vals9}
+) as v(name, assets, config)
+where not exists (select 1 from public.animations a where a.name = v.name);
+
+update public.animations set status = 'qa'        where status = 'draft' and 'OBA' = any(tags) and name = 'בועת מסטיק';
+update public.animations set status = 'published' where status = 'qa'    and 'OBA' = any(tags) and name = 'בועת מסטיק';
 commit;
 """)

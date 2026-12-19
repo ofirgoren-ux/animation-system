@@ -151,3 +151,9 @@ git push -u origin main
 - הבנייה: `tools/lottie_slime.py` (משתמש ב-`tools/slime/stylize.py` ובצורת המקור `tools/slime/original_silhouette.png`) ויוצר את `assets/lottie/slime.json`.
 - במסד הנתונים: מריצים את `supabase/migration-007.sql`.
 - **גרסת קבצים:** `ASSET_VERSION` ב-`js/renderer.js` נוסף לכתובת של כל קובץ אנימציה, תמונה וקול. משנים אותו כשמעדכנים קבצים, כדי שספארי לא יערבב קבצים ישנים עם חדשים.
+
+## עדכון: בועת מסטיק (שני שלבים, Lottie)
+
+- **"בועת מסטיק":** לחיצה על הכפתור מנפחת ממנו בועה ורודה בשלוש נשיפות, והבועה מתנודדת ומחכה. לחיצה על הבועה מפוצצת אותה: חתיכות המסטיק עפות לעבר המסך ונוחתות עליו (הצל של כל חתיכה מתקרב אליה עד הנחיתה), והקרום קורס על הכפתור. אחר כך הכל נמשך בחזרה לכפתור.
+- הבנייה: `tools/lottie_gum.py` יוצר את `assets/lottie/gum.json` ואת הצלילים `assets/oba/gum_blow.mp3` ו-`gum_pop.mp3`.
+- במסד הנתונים: מריצים את `supabase/migration-009.sql`.

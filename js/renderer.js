@@ -35,7 +35,7 @@ export async function lottieLib() {
 
 // גרסת הקבצים: משנים אותה כשמעדכנים קבצי אנימציה, כדי שהדפדפן (בעיקר ספארי באייפון) יטען את כולם
 // מחדש יחד, ולא יערבב קובץ כפתור ישן עם אנימציה חדשה
-export const ASSET_VERSION = '2026-12-19b';
+export const ASSET_VERSION = '2026-12-19c';
 
 export function resolveAsset(url) {
   if (!url || /^(https?:|data:|blob:|\/)/.test(url)) return url;
