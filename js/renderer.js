@@ -221,6 +221,37 @@ function playSound(buffer, volume = 1, loop = false) {
   return src;
 }
 
+// "טיק" קצר של לחיצה על הכפתור, שנוצר בדפדפן (בלי קובץ), כדי שיתנגן בלי שום עיכוב.
+// 'down': טיק עמום יותר ברגע המגע. 'up': טיק רך וגבוה יותר בשחרור
+export function playClick(kind = 'down') {
+  const c = ctx();
+  if (!c || muted) return;
+  try {
+    const [freq, gain, len] = kind === 'up' ? [3400, 0.25, 0.008] : [2200, 0.5, 0.012];
+    const t = c.currentTime;
+    const n = Math.max(1, Math.floor(c.sampleRate * len));
+    const buf = c.createBuffer(1, n, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 1.2;
+    const g = c.createGain();
+    g.gain.value = gain;
+    // "גוף" קטן לטיק: צליל נמוך וקצר מאוד
+    const o = c.createOscillator();
+    const og = c.createGain();
+    o.frequency.setValueAtTime(freq / 14, t);
+    o.frequency.exponentialRampToValueAtTime(60, t + 0.03);
+    og.gain.setValueAtTime(gain * 0.6, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
+    src.connect(bp).connect(g).connect(c.destination);
+    o.connect(og).connect(c.destination);
+    src.start(t); o.start(t); o.stop(t + 0.04);
+  } catch { /* הדפדפן לא תומך: בלי צליל */ }
+}
+
 // מנוע השלבים מקבל את כלי הקול והקבצים מכאן
 engines.stages = createStagesEngine({
   resolve: resolveAsset,

@@ -60,8 +60,21 @@ for j in range(N):
 keys.append(dict(t=float(OP), s=[0.0, DRAIN]))
 tr(level)['p'] = {'a': 1, 'k': keys}
 
+# הכפתור עצמו (מתחת למים) נלקח מ-assets/lottie/button.json, במצב מנוחה, כדי שהמים יתחילו וייגמרו
+# בדיוק בציור הכפתור הנוכחי. (מריצים קודם את tools/lottie_button.py)
+btn = json.load(open(os.path.join(ROOT, 'assets/lottie/button.json')))
+st = lambda v: {'a': 0, 'k': v}
+rest = []
+for l in btn['layers']:
+    if l['nm'] == 'כפתור לחוץ': continue
+    l = json.loads(json.dumps(l))
+    l['ks'].update(s=st([100, 100, 100]), p=st([300, 300, 0]), o=st(100))
+    l['ind'] = 10 + len(rest)
+    rest.append(l)
+d['layers'] = [l for l in d['layers'] if l['nm'] == 'water'] + rest
+
 d['op'] = float(OP)
-for l in d['layers']: l['op'] = float(OP)
+for l in d['layers']: l['ip'] = 0.0; l['op'] = float(OP)
 d['nm'] = 'water'
 d['markers'] = [{'tm': 0, 'dr': LOOP[0], 'cm': 'intro'}, {'tm': LOOP[0], 'dr': LOOP[1] - LOOP[0], 'cm': 'loop'}] + \
     [{'tm': FIRST + STRIDE * j, 'dr': LEN, 'cm': f'outro{j}'} for j in range(N)]

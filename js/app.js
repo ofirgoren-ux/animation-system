@@ -2,6 +2,7 @@ import { isConfigured } from './config.js';
 import { getSupabase } from './supabase.js';
 import { Renderer, unlockAudio, isMuted, setMuted, lottieLib, resolveAsset } from './renderer.js';
 import { pressFeedback } from './stages.js';
+import { createButtonPress } from './button-press.js';
 import { AnimationQueue } from './queue.js';
 import { Progress } from './progress.js';
 import { signIn, loadProfile, editProfile } from './auth.js';
@@ -20,6 +21,7 @@ let user = null;
 let profile = null;
 let progress = null;
 let queue = null;
+let press = null; // הלחיצה המציאותית של הכפתור (כשהכפתור מצויר מ-Lottie)
 let busy = false;
 let testAnim = null; // מצב בדיקה: ?test=<שם או מזהה> מפעיל רק את האנימציה הזו, בלי לספור
 
@@ -80,7 +82,13 @@ async function mountButtonFace() {
       container: face, renderer: 'svg', loop: false, autoplay: false,
       path: resolveAsset('assets/lottie/button.json'),
     });
-    player.addEventListener('DOMLoaded', () => { player.goToAndStop(0, true); btn.classList.add('lottie-face'); });
+    player.addEventListener('DOMLoaded', () => {
+      player.goToAndStop(0, true);
+      btn.classList.add('lottie-face');
+      press = createButtonPress(btn, player);
+      btn._press = press;
+      btn._facePlayer = player;
+    });
   } catch (err) {
     console.warn('ציור הכפתור מ-Lottie נכשל, נשאר הכפתור הרגיל', err);
   }
@@ -153,13 +161,16 @@ function revealAnim(anim) {
 $('surprise').addEventListener('click', async () => {
   if (busy) return; // בזמן שאנימציה רצה אין לחיצה נוספת (מנוע השלבים מטפל בלחיצות שלו)
   unlockAudio(); // חייב לקרות בתוך הלחיצה עצמה
-  pressFeedback($('surprise')); // חיווי ויזואלי ורטט ברגע הלחיצה
+  pressFeedback($('surprise')); // חיווי ויזואלי ורטט (אם הלחיצה לא הגיעה ממגע, שכבר הציג אותם)
   busy = true;
   setReady(false, '');
   $('reveal').classList.remove('show');
   $('reveal').innerHTML = '';
   try {
-    const item = testAnim ? { anim: testAnim, prepared: renderer.prepare(testAnim) } : await queue.next();
+    const itemP = testAnim ? { anim: testAnim, prepared: renderer.prepare(testAnim) } : queue.next();
+    // האנימציה מתחילה כשהכפתור חזר מהלחיצה (פחות מרבע שנייה), כדי שתתחיל בדיוק מציור הכפתור
+    await press?.settled();
+    const item = await itemP;
     if (!item) { setReady(false, 'אין אנימציות זמינות'); return; }
     const { anim } = item;
     // השם והנדירות מופיעים 2 שניות אחרי שהאנימציה מתחילה, ונעלמים כשהיא נגמרת

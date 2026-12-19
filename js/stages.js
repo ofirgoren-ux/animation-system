@@ -45,6 +45,8 @@ export function vibrate(ms = 15) {
 
 // חיווי ויזואלי ללחיצה: הכפתור "נשקע" לרגע
 export function pressFeedback(button, { haptic = true } = {}) {
+  // כפתור עם לחיצה מציאותית (button-press.js): הוא כבר שקע, השמיע טיק ורטט ברגע המגע
+  if (button?._press) { button._press.tapIfIdle(); return; }
   if (button) {
     button.classList.remove('pressed');
     void button.offsetWidth;
